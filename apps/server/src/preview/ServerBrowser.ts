@@ -95,12 +95,23 @@ import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
-import { presentAsChrome, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
+import {
+  newBackgroundPage,
+  presentAsChrome,
+  ServerBrowserContexts,
+} from "./ServerBrowserContexts.ts";
 import {
   assertAgentCanAccessTab,
+  contextExtensions,
   isExtensionTab,
   isExtensionUrl,
+  type ServerBrowserExtension,
 } from "./ServerBrowserExtensions.ts";
+import {
+  attachExtensionPopupViewer as attachPopupViewer,
+  triggerExtensionAction,
+} from "./ServerBrowserExtensionPopup.ts";
+import { asRecord, cutText, editingCommand, modifiersOf, num } from "./ServerBrowserInput.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 
@@ -373,6 +384,8 @@ export type ServerBrowserViewerOutput =
     }
   | { readonly _tag: "selectMenuClosed"; readonly id: string }
   | { readonly _tag: "popup"; readonly tabId: string }
+  | { readonly _tag: "extensions"; readonly extensions: readonly ServerBrowserExtension[] }
+  | { readonly _tag: "extensionPopup"; readonly open: boolean }
   | {
       readonly _tag: "download";
       readonly id: string;
@@ -390,22 +403,25 @@ export interface ServerBrowserViewer {
 
 export type ProfileReporter = (input: PreviewReportProfilesInput) => Effect.Effect<void>;
 
+type AttachViewer = (input: {
+  readonly threadId: string;
+  readonly tabId: string;
+  readonly maxWidth: number;
+  readonly maxHeight: number;
+  readonly quality: number;
+  readonly canOperate: boolean;
+  readonly paused?: boolean;
+}) => Effect.Effect<
+  ServerBrowserViewer,
+  ServerBrowserTabNotFoundError | ServerBrowserLaunchError,
+  Scope.Scope
+>;
+
 export class ServerBrowser extends Context.Service<
   ServerBrowser,
   {
-    readonly attachViewer: (input: {
-      readonly threadId: string;
-      readonly tabId: string;
-      readonly maxWidth: number;
-      readonly maxHeight: number;
-      readonly quality: number;
-      readonly canOperate: boolean;
-      readonly paused?: boolean;
-    }) => Effect.Effect<
-      ServerBrowserViewer,
-      ServerBrowserTabNotFoundError | ServerBrowserLaunchError,
-      Scope.Scope
-    >;
+    readonly attachViewer: AttachViewer;
+    readonly attachExtensionPopupViewer: AttachViewer;
 
     readonly answerFileChooser: (input: {
       readonly threadId: string;
@@ -616,20 +632,6 @@ const ABORTED_NAVIGATION_DOWNLOAD_WAIT_MS = 5_000;
 const PAGE_CLOSE_GRACE_MS = 5_000;
 const DOWNLOAD_MAX_BYTES = 1024 * 1024 * 1024;
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-// Cut between grapheme clusters: half an emoji serializes to a lone surrogate escape, which
-// provider JSON parsers reject, and half a flag or joined emoji draws as a different character.
-const cutText = (text: string, limit: number) => {
-  if (text.length <= limit) return text;
-  let kept = "";
-  for (const { segment } of graphemes.segment(text)) {
-    if (kept.length + segment.length > limit) break;
-    kept += segment;
-  }
-  return kept;
-};
-
 const tabKey = (threadId: string, tabId: string) => `${threadId}\u0000${tabId}`;
 
 const pushBounded = <A>(
@@ -648,39 +650,6 @@ const viewportSettingsEqual = (left: PreviewViewportSetting, right: PreviewViewp
 
 const fixedViewportSize = (setting: PreviewViewportSetting) =>
   setting._tag === "fill" ? null : { width: setting.width, height: setting.height };
-
-const asRecord = (value: unknown): Record<string, unknown> | null =>
-  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
-
-const num = (value: unknown, fallback = 0) =>
-  typeof value === "number" && Number.isFinite(value) ? value : fallback;
-
-const modifiersOf = (message: Record<string, unknown>) => {
-  const value = num(message.modifiers);
-  return Number.isInteger(value) && value >= 0 && value < 16 ? value : 0;
-};
-
-// Linux/headless Chromium needs commands for Cmd editing shortcuts and Ctrl copy/cut.
-const editingCommand = (key: string, modifiers: number) => {
-  const modifier = modifiers & 0b0111;
-  if (modifier !== 2 && modifier !== 4) return null;
-  const lower = key.toLowerCase();
-  const command =
-    lower === "c"
-      ? "copy"
-      : lower === "x"
-        ? "cut"
-        : modifier !== 4
-          ? null
-          : lower === "a"
-            ? "selectAll"
-            : lower === "z"
-              ? modifiers & 8
-                ? "redo"
-                : "undo"
-              : null;
-  return command ? { commands: [command] } : null;
-};
 
 const TITLE_WORLD = "t3-preview-title";
 // Observe root replacement without subscribing to body subtree mutations.
@@ -798,6 +767,7 @@ const make = Effect.gen(function* () {
   const closedPendingTabs = new Set<string>();
   const adoptedPages = new Map<string, AdoptedPage & { readonly desktopMissed: boolean }>();
   const adoptedBrowserPages = new WeakSet<Page>();
+  const extensionPopups = new Map<string, Page>();
   const closedSessions = new Set<string>();
   let hostConnectionId: string | null = null;
   let viewerResizeOrder = 0;
@@ -1295,6 +1265,9 @@ const make = Effect.gen(function* () {
     const key = tabKey(tab.threadId, tab.tabId);
     if (tabs.get(key) !== tab) return;
     tabs.delete(key);
+    const extensionPopup = extensionPopups.get(key);
+    extensionPopups.delete(key);
+    if (extensionPopup) void extensionPopup.close().catch(constVoid);
     tab.closing = true;
     tab.viewerAttached?.resolve();
     clearAbortedNavigation(tab);
@@ -1419,7 +1392,10 @@ const make = Effect.gen(function* () {
     if (isolatedContext) opened.push(() => context.close());
     if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
     if (!desktop) await prepareContext(context);
-    const page = adopted?.page ?? desktop?.page ?? (await context.newPage());
+    const page =
+      adopted?.page ??
+      desktop?.page ??
+      (await (isolatedContext ? context.newPage() : newBackgroundPage(context)));
     if (!desktop) opened.push(() => page.close());
     const cdp = await context.newCDPSession(page);
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
@@ -2042,6 +2018,7 @@ const make = Effect.gen(function* () {
   };
 
   const adoptExtensionPage = async (context: BrowserContext, page: Page) => {
+    if (adoptedBrowserPages.has(page)) return;
     if (!isExtensionUrl(page.url()) || (await page.opener()) !== null) return;
     const contextTabs = [...tabs.values()].filter((tab) => tab.page.context() === context);
     if (contextTabs.some((tab) => tab.page === page)) return;
@@ -3544,6 +3521,51 @@ const make = Effect.gen(function* () {
     viewer.push({ _tag: "selectMenu", id: viewer.selectMenu.id, ...menu });
   };
 
+  const openExtensionPopup = async (tab: ServerTab, extensionId: string) => {
+    const key = tabKey(tab.threadId, tab.tabId);
+    const current = extensionPopups.get(key);
+    if (current?.url().startsWith(`chrome-extension://${extensionId}/`)) {
+      void current.close().catch(constVoid);
+      return;
+    }
+    const context = tab.page.context();
+    const popup = await triggerExtensionAction(context, tab.page, extensionId, (page) =>
+      adoptedBrowserPages.add(page),
+    ).finally(async () => {
+      await Promise.all(
+        [...tabs.values()]
+          .filter((candidate) => candidate.page.context() === context)
+          .map(restoreWebAuthnSuppression),
+      );
+    });
+    if (!popup || popup.isClosed()) return;
+    if (tabs.get(key) !== tab) {
+      await popup.close();
+      return;
+    }
+    const previous = extensionPopups.get(key);
+    extensionPopups.set(key, popup);
+    if (previous) void previous.close().catch(constVoid);
+    popup.once("close", () => {
+      if (extensionPopups.get(key) !== popup) return;
+      extensionPopups.delete(key);
+      for (const viewer of tab.viewers) viewer.push({ _tag: "extensionPopup", open: false });
+    });
+    for (const viewer of tab.viewers) viewer.push({ _tag: "extensionPopup", open: true });
+  };
+
+  const attachExtensionPopupViewer: AttachViewer = (input) => {
+    const popup = extensionPopups.get(tabKey(input.threadId, input.tabId));
+    const gone = new ServerBrowserTabNotFoundError({
+      threadId: input.threadId,
+      tabId: input.tabId,
+    });
+    if (!popup || popup.isClosed()) return Effect.fail(gone);
+    return attachPopupViewer(popup, input, (cause) =>
+      popup.isClosed() ? gone : new ServerBrowserLaunchError({ cause }),
+    );
+  };
+
   const dispatchViewerInput = async (
     tab: ServerTab,
     session: CDPSession,
@@ -3554,6 +3576,19 @@ const make = Effect.gen(function* () {
     if (!message) return;
     const modifiers = modifiersOf(message);
     switch (message.type) {
+      case "extensionAction": {
+        const { extensionId } = message;
+        if (
+          typeof extensionId === "string" &&
+          contextExtensions(tab.page.context()).some(({ id }) => id === extensionId)
+        ) {
+          void openExtensionPopup(tab, extensionId).catch(constVoid);
+        }
+        return;
+      }
+      case "closeExtensionPopup":
+        void extensionPopups.get(tabKey(tab.threadId, tab.tabId))?.close().catch(constVoid);
+        return;
       case "mouse": {
         const action = message.action;
         const left = message.button === "left";
@@ -3923,19 +3958,21 @@ const make = Effect.gen(function* () {
             "fileChooser",
             "selectMenu",
             "selectMenuClosed",
+            "extensions",
+            "extensionPopup",
           ].includes(next._tag)
         ) {
           const dropped = runSyncExit(Queue.clear(output));
           if (dropped._tag === "Failure") return;
           const items = [...dropped.value, next];
           // Without its latest size and control the viewer cannot map input at all.
-          const state = (["control", "viewport"] as const).flatMap(
+          const stateTags = ["control", "viewport", "extensions", "extensionPopup"] as const;
+          const retained = new Set<string>(stateTags);
+          const state = stateTags.flatMap(
             (tag) => items.findLast((item) => item._tag === tag) ?? [],
           );
           // Everything else is one-time; if it no longer fits, the oldest goes first.
-          const rest = items.filter(
-            (item) => item._tag !== "frame" && item._tag !== "control" && item._tag !== "viewport",
-          );
+          const rest = items.filter((item) => item._tag !== "frame" && !retained.has(item._tag));
           for (const item of [...rest.slice(state.length - VIEWER_OUTPUT_LIMIT), ...state])
             Queue.offerUnsafe(output, item);
           let droppedFrame = false;
@@ -3986,6 +4023,14 @@ const make = Effect.gen(function* () {
       yield* Effect.promise(() => tab.control.take(viewer.id));
     }
     broadcastControl(tab);
+    const extensions = contextExtensions(tab.page.context());
+    if (extensions.length > 0) {
+      viewer.push({ _tag: "extensions", extensions });
+      viewer.push({
+        _tag: "extensionPopup",
+        open: extensionPopups.has(tabKey(tab.threadId, tab.tabId)),
+      });
+    }
     pushFileChooser(tab);
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -4268,6 +4313,7 @@ const make = Effect.gen(function* () {
 
   return ServerBrowser.of({
     attachViewer,
+    attachExtensionPopupViewer,
     clearProfile,
     profileReporter,
     openDownload,

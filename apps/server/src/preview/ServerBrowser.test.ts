@@ -40,11 +40,14 @@ import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
+import * as ServerBrowserExtensionPopup from "./ServerBrowserExtensionPopup.ts";
+import * as ServerBrowserExtensions from "./ServerBrowserExtensions.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
 
 vi.mock("./ServerBrowserContexts.ts", () => ({
+  newBackgroundPage: (context: BrowserContext) => context.newPage(),
   presentAsChrome: async () => {},
   ServerBrowserContexts: class {
     private readonly onClose: ((context: BrowserContext) => void) | undefined;
@@ -132,7 +135,12 @@ function makeSession(
         events.emit("Fetch.authRequired", initialAuthChallenge);
       }
       if (method === "Page.getNavigationHistory") return { currentIndex: 0, entries: [{}] };
-      if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { pageX: 0, pageY: 0 } };
+      if (method === "Page.getLayoutMetrics") {
+        return {
+          cssVisualViewport: { pageX: 0, pageY: 0 },
+          cssLayoutViewport: { clientWidth: viewport.width, clientHeight: viewport.height },
+        };
+      }
       if (method === "Page.captureScreenshot") {
         if ((input as { format: string }).format === "jpeg" && heldStill) await heldStill();
         // A snapshot sizes its screenshot from the PNG header; viewers get JPEG frames as-is.
@@ -4268,7 +4276,7 @@ it.effect.each([true, false])(
         _tag: "PreviewAutomationExecutionError",
         reason: expect.stringContaining("preview_open"),
       };
-      for (const operation of ["status", "open", "snapshot"] as const) {
+      for (const operation of ["status", "open", "snapshot", "close"] as const) {
         expect(
           yield* broker.invoke<void>({ scope, tabId, operation, input: {} }).pipe(Effect.flip),
         ).toMatchObject(denied);
@@ -4303,6 +4311,103 @@ it.effect.each([true, false])(
       yield* broker.invoke({ scope, tabId: homeId, operation: "close", input: {} });
       expect(welcome.isClosed()).toBe(false);
       expect(yield* status).toMatchObject({ available: true, visible: false, tabId: null });
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect(
+  "only the controlling viewer can open and close an installed extension popup outside the tab list",
+  () =>
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const context = contexts[0]!;
+      const extension = { id: "test", name: "Popup Probe" };
+      using _extensions = vi
+        .spyOn(ServerBrowserExtensions, "contextExtensions")
+        .mockReturnValue([extension]);
+      const attaching = Promise.withResolvers<void>();
+      using trigger = vi
+        .spyOn(ServerBrowserExtensionPopup, "triggerExtensionAction")
+        .mockImplementation(async (_context, _page, _id, excludeFromTabAdoption) => {
+          await attaching.promise;
+          const popup = makeContext(undefined, "chrome-extension://test/popup.html").page;
+          context.addPage(popup);
+          const page = popup as unknown as Page;
+          excludeFromTabAdoption(page);
+          await context.emitAsync("page", popup);
+          return page;
+        });
+      const controlling = yield* browser.attachViewer(viewerInput(tabId, true));
+      const other = yield* browser.attachViewer(viewerInput(tabId, true));
+      const readOnly = yield* browser.attachViewer(viewerInput(tabId, false));
+      const extensions = yield* Queue.take(controlling.output).pipe(
+        Effect.repeat({ until: (message) => message._tag === "extensions" }),
+      );
+      expect(extensions).toEqual({ _tag: "extensions", extensions: [extension] });
+
+      const action = { type: "extensionAction", extensionId: extension.id };
+      yield* controlling.input({ type: "takeControl" });
+      yield* controlling.input({ ...action, extensionId: "unknown" });
+      yield* other.input(action);
+      yield* readOnly.input(action);
+      expect(trigger).not.toHaveBeenCalled();
+
+      yield* controlling.input(action);
+      expect(trigger).toHaveBeenCalledOnce();
+      attaching.resolve();
+      const nextPopup = (viewer: ServerBrowser.ServerBrowserViewer, open: boolean) =>
+        Queue.take(viewer.output).pipe(
+          Effect.repeat({
+            until: (message) => message._tag === "extensionPopup" && message.open === open,
+          }),
+        );
+      yield* nextPopup(controlling, true);
+      yield* nextPopup(other, true);
+      yield* nextPopup(readOnly, true);
+      const list = yield* manager.list({ threadId: scope.thread.threadId });
+      expect(list.sessions.map((session) => session.tabId)).toEqual([tabId]);
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId,
+        operation: "status",
+        input: {},
+      });
+      expect(status.tabs?.map((tab) => tab.tabId)).toEqual([tabId]);
+
+      const closePopup = { type: "closeExtensionPopup" };
+      yield* other.input(closePopup);
+      yield* readOnly.input(closePopup);
+      const attached = yield* browser.attachExtensionPopupViewer({
+        ...viewerInput(tabId, true),
+        paused: true,
+      });
+      const popupCdp = context.sessions.at(-1)!;
+      expect(popupCdp.send).not.toHaveBeenCalledWith("Page.startScreencast", expect.anything());
+      yield* attached.setPaused(false);
+      expect(popupCdp.send).toHaveBeenCalledWith("Page.startScreencast", expect.anything());
+      const still = yield* Queue.take(attached.output).pipe(
+        Effect.repeat({ until: (message) => message._tag === "frame" }),
+      );
+      expect(still).toMatchObject({ _tag: "frame", data: Buffer.from("frame") });
+      yield* attached.setPaused(true);
+      expect(popupCdp.send).toHaveBeenCalledWith("Page.stopScreencast");
+      yield* controlling.input(action);
+      expect(trigger).toHaveBeenCalledOnce();
+      yield* nextPopup(controlling, false);
+      expect(
+        yield* Queue.take(attached.output).pipe(
+          Effect.repeat({ until: (message) => message._tag === "gone" }),
+        ),
+      ).toEqual({ _tag: "gone" });
+      expect(
+        yield* browser.attachExtensionPopupViewer(viewerInput(tabId, true)).pipe(Effect.flip),
+      ).toBeInstanceOf(ServerBrowser.ServerBrowserTabNotFoundError);
+
+      yield* controlling.input(action);
+      expect(trigger).toHaveBeenCalledTimes(2);
+      yield* nextPopup(controlling, true);
+      yield* controlling.input(closePopup);
+      yield* nextPopup(controlling, false);
     }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
