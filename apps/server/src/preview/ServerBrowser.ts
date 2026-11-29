@@ -1441,6 +1441,8 @@ const make = Effect.gen(function* () {
     // precedes this override, so its Sec-CH-UA brands still name HeadlessChrome.
     if (!desktop) await presentAsChrome(cdp, host);
     if (!desktop) await recordCopies(cdp);
+    // Native WebAuthn dialogs stay outside the screencast and block all page input.
+    if (!desktop) await cdp.send("WebAuthn.enable", { enableUI: false });
     if (!desktop) {
       await page.setViewportSize(fixedViewportSize(tab.setting) ?? UNATTACHED_FILL_VIEWPORT);
     }
