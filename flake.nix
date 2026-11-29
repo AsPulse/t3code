@@ -70,13 +70,41 @@
               '';
             };
 
+        # @effect/tsgo が同梱する tsrs (`vp run typecheck` が使う) は /lib64 の ld.so を前提に
+        # 動的リンクされている。pnpm store とハードリンクを共有しているので、ワークツリー内で
+        # コピーしてから patchelf する。interpreter が一致すれば何もしない。
+        patchNativeBinaries =
+          if pkgs.stdenv.hostPlatform.isLinux then
+            ''
+              interpreter="${pkgs.stdenv.cc.bintools.dynamicLinker}"
+              root="$(find_up node_modules/.pnpm)" || return 0
+              for bin in "$root"/node_modules/.pnpm/@effect+tsgo-linux-x64@*/node_modules/@effect/tsgo-linux-x64/artifacts/tsrs/*/tsrs; do
+                [ -f "$bin" ] || continue
+                [ "$(patchelf --print-interpreter "$bin")" = "$interpreter" ] && continue
+                cp "$bin" "$bin.nixos"
+                patchelf --set-interpreter "$interpreter" \
+                  --set-rpath "${
+                    pkgs.lib.makeLibraryPath [
+                      pkgs.stdenv.cc.cc.lib
+                      pkgs.stdenv.cc.libc
+                    ]
+                  }" "$bin.nixos"
+                chmod +x "$bin.nixos"
+                mv -f "$bin.nixos" "$bin"
+              done
+            ''
+          else
+            ":";
+
         # ワークツリーごとに node_modules/.bin/vp を解決するシム。
-        # 未インストールのワークツリーで最初に `vp i` を叩いたときだけ pnpm install にフォールバックする。
+        # `vp i` は常に devshell の pnpm で入れる。vite-plus 1.8 未満のローカル CLI は自前で
+        # 落とした未 patch の pnpm を使うため、古い node_modules が残ったワークツリーで失敗する。
         vp = pkgs.writeShellApplication {
           name = "vp";
           runtimeInputs = [
             pkgs.coreutils
             pkgs.nodejs_26
+            pkgs.patchelf
             pnpm
           ];
           text = ''
@@ -85,17 +113,25 @@
               search_dir="$(cd "$2" && pwd -P)"
             fi
 
-            cur="$search_dir"
-            while :; do
-              if [ -x "$cur/node_modules/.bin/vp" ]; then
-                exec "$cur/node_modules/.bin/vp" "$@"
-              fi
-              parent="$(dirname "$cur")"
-              if [ "$parent" = "$cur" ]; then
-                break
-              fi
-              cur="$parent"
-            done
+            find_up() {
+              local cur="$search_dir" parent
+              while :; do
+                if [ -e "$cur/$1" ]; then
+                  printf '%s\n' "$cur"
+                  return 0
+                fi
+                parent="$(dirname "$cur")"
+                if [ "$parent" = "$cur" ]; then
+                  return 1
+                fi
+                cur="$parent"
+              done
+            }
+
+            patch_native_binaries() {
+              local interpreter root bin
+              ${patchNativeBinaries}
+            }
 
             case "''${1:-}" in
               i|install)
@@ -106,13 +142,19 @@
                     args+=("$arg")
                   fi
                 done
-                exec pnpm install "''${args[@]}"
-                ;;
-              *)
-                echo "vp: node_modules/.bin/vp が見つかりません。先に 'vp i' (または 'pnpm install') を実行してください。" >&2
-                exit 1
+                pnpm install "''${args[@]}"
+                patch_native_binaries
+                exit 0
                 ;;
             esac
+
+            patch_native_binaries
+
+            if root="$(find_up node_modules/.bin/vp)"; then
+              exec "$root/node_modules/.bin/vp" "$@"
+            fi
+            echo "vp: node_modules/.bin/vp が見つかりません。先に 'vp i' (または 'pnpm install') を実行してください。" >&2
+            exit 1
           '';
         };
 

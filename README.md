@@ -78,6 +78,11 @@ hook は、`meta` ブランチにコミットされた `agents-override.md` を�
 
 開発用の `flake.nix` も、各 `carry/*` や `main` からは切り離してこのブランチ (`meta`) に置きます。Node 26、patchelf 済みの `pnpm`、ローカル `node_modules/.bin/vp` へ委譲する `vp` シム、Rust (`cargo` / `rustc`)、および Linux 向けのパッチ済み Playwright Chromium (`PLAYWRIGHT_BROWSERS_PATH`) を提供します。
 
+NixOS でそのまま動かないものは `vp` シムが吸収します。
+
+- `vp i` は常に devshell の `pnpm install` で入れます。vite-plus 1.8 未満のローカル CLI は自分で落とした pnpm を使い、NixOS では起動できないためです。古い node_modules が残った worktree でも、`vp i` 1 回で新しい vite-plus に上がります
+- `vp` を起動するたびに、`@effect/tsgo` が同梱する `tsrs`（`vp run typecheck` が使う）を NixOS の ld.so 向けに patchelf します。pnpm store とハードリンクを共有しているので、worktree 内でコピーしてから書き換えます。`pnpm install` を直接実行した場合も、次の `vp` で直ります
+
 `meta` を隣に worktree として置いておき、メイン checkout と T3 Code の worktree 親ディレクトリに `.envrc` を配置します。親ディレクトリに置いておけば、新しく作った worktree ごとに `direnv allow` し直す必要がありません。
 
 ```sh
