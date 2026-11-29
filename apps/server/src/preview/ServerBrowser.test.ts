@@ -3151,7 +3151,7 @@ it.effect("a page's file picker goes to the controller and takes its uploaded fi
 );
 
 /** A controlling viewer on a real Chromium page; `click` presses and releases at a point. */
-const realViewerPage = (html: string, url?: string) =>
+const realViewerPage = (html: string, url?: string, reconnect = false) =>
   Effect.gen(function* () {
     const chromiumBrowser = yield* Effect.acquireRelease(
       Effect.promise(() => chromium.launch({ headless: true })),
@@ -3169,6 +3169,7 @@ const realViewerPage = (html: string, url?: string) =>
         await page.goto(url);
       }
     });
+    if (reconnect) yield* Effect.scoped(browser.attachViewer(viewerInput(tabId, true)));
     const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
     yield* viewer.input({ type: "takeControl" });
     yield* Queue.clear(viewer.output);
@@ -3186,7 +3187,10 @@ const realViewerPage = (html: string, url?: string) =>
     return { page, viewer, click, output, evaluate };
   });
 
-it.live("the viewer can type and cancel a pending passkey request", () =>
+it.live.each([
+  { suffix: "", reconnect: false },
+  { suffix: " after a viewer disconnects", reconnect: true },
+])("the viewer can type and cancel a pending passkey request$suffix", ({ reconnect }) =>
   Effect.scoped(
     Effect.gen(function* () {
       const { page, viewer, click, evaluate } = yield* realViewerPage(
@@ -3210,6 +3214,7 @@ it.live("the viewer can type and cancel a pending passkey request", () =>
           document.getElementById("cancel").onclick = () => controller.abort();
         </script>`,
         "http://localhost/passkey",
+        reconnect,
       );
       yield* click(40, 30);
       yield* click(40, 70);
