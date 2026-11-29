@@ -590,6 +590,16 @@ interface ServerTab {
   capturing: number;
 }
 
+// Native WebAuthn dialogs stay outside the screencast and block page input.
+// Detaching any CDP session from the tab's page clears its WebAuthn environment,
+// so restore it after the detach completes.
+const suppressWebAuthnUi = (cdp: CDPSession) => cdp.send("WebAuthn.enable", { enableUI: false });
+
+const restoreWebAuthnSuppression = async (tab: ServerTab) => {
+  if (tab.desktop || tab.closing) return;
+  await suppressWebAuthnUi(tab.cdp).catch(constVoid);
+};
+
 interface AdoptedPage {
   readonly page: Page;
   readonly openerTabId?: string;
@@ -1474,6 +1484,7 @@ const make = Effect.gen(function* () {
     // precedes this override, so its Sec-CH-UA brands still name HeadlessChrome.
     if (!desktop) await presentAsChrome(cdp, host);
     if (!desktop) await recordCopies(cdp);
+    if (!desktop) await suppressWebAuthnUi(cdp);
     if (!desktop) {
       await page.setViewportSize(fixedViewportSize(tab.setting) ?? UNATTACHED_FILL_VIEWPORT);
     }
@@ -2667,7 +2678,10 @@ const make = Effect.gen(function* () {
         return recording;
       } catch (cause) {
         await encoder.close().catch(constVoid);
-        await session?.detach().catch(constVoid);
+        if (session) {
+          await session.detach().catch(constVoid);
+          await restoreWebAuthnSuppression(tab);
+        }
         throw cause;
       }
     }).finally(() => {
@@ -2826,7 +2840,10 @@ const make = Effect.gen(function* () {
         // recording. Cleanup acknowledgements must not keep the capture lock.
         tab.recording = null;
         await settleScreencasts([
-          recording.session.detach().catch(constVoid),
+          recording.session
+            .detach()
+            .catch(constVoid)
+            .then(() => restoreWebAuthnSuppression(tab)),
           recording.encoder.close().catch(constVoid),
         ]);
       }
@@ -3511,9 +3528,16 @@ const make = Effect.gen(function* () {
       void current.close().catch(constVoid);
       return;
     }
-    const popup = await triggerExtensionAction(tab.page.context(), tab.page, extensionId, (page) =>
+    const context = tab.page.context();
+    const popup = await triggerExtensionAction(context, tab.page, extensionId, (page) =>
       adoptedBrowserPages.add(page),
-    );
+    ).finally(async () => {
+      await Promise.all(
+        [...tabs.values()]
+          .filter((candidate) => candidate.page.context() === context)
+          .map(restoreWebAuthnSuppression),
+      );
+    });
     if (!popup || popup.isClosed()) return;
     if (tabs.get(key) !== tab) {
       await popup.close();
@@ -3793,13 +3817,11 @@ const make = Effect.gen(function* () {
         catch: (cause) => new ServerBrowserLaunchError({ cause }),
       }),
       (session) =>
-        Effect.promise(() =>
-          session
-            .send("Page.stopScreencast")
-            .catch(constVoid)
-            .then(() => session.detach())
-            .catch(constVoid),
-        ),
+        Effect.promise(async () => {
+          await session.send("Page.stopScreencast").catch(constVoid);
+          await session.detach().catch(constVoid);
+          await restoreWebAuthnSuppression(tab);
+        }),
     );
     const quality = Math.min(100, Math.max(1, Math.round(input.quality)));
     // Chromium may drop the final frame during a burst; send a still when it settles.
