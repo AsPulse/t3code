@@ -44,6 +44,41 @@ export const playwrightRootSession = (client: Browser | BrowserContext) => {
 
 export const playwrightPageTargetId = (page: Page) => playwrightImpl(page)?.delegate?._targetId;
 
+const PAGE_ATTACH_TIMEOUT_MS = 3_000;
+
+export const newBackgroundPage = async (context: BrowserContext): Promise<Page> => {
+  const browser = context.browser();
+  if (!browser) throw new Error("Playwright's Chromium browser is unavailable.");
+  const session = await browser.newBrowserCDPSession();
+  const attached = Promise.withResolvers<Page | null>();
+  const earlyPages = new Map<string, Page>();
+  let targetId: string | undefined;
+  const receive = (page: Page) => {
+    const id = playwrightPageTargetId(page);
+    if (!id) return;
+    if (targetId === undefined) earlyPages.set(id, page);
+    else if (id === targetId) attached.resolve(page);
+  };
+  context.on("page", receive);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Chrome closes an extension popup when the active tab in its window changes.
+    ({ targetId } = await session.send("Target.createTarget", {
+      url: "about:blank",
+      background: true,
+    }));
+    timer = setTimeout(() => attached.resolve(null), PAGE_ATTACH_TIMEOUT_MS);
+    const page = earlyPages.get(targetId) ?? (await attached.promise);
+    if (page) return page;
+    await session.send("Target.closeTarget", { targetId }).catch(constVoid);
+    throw new Error("Playwright did not attach to the new Chromium page.");
+  } finally {
+    clearTimeout(timer);
+    context.off("page", receive);
+    await session.detach().catch(constVoid);
+  }
+};
+
 // The headless shell binds no BadgeService for service workers and kills the renderer of a
 // worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
 // can only go in ahead of that resume through its in-process session; without it nothing is stubbed.

@@ -47,6 +47,7 @@ import * as ServerBrowserExtensions from "./ServerBrowserExtensions.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 
 vi.mock("./ServerBrowserContexts.ts", () => ({
+  newBackgroundPage: (context: BrowserContext) => context.newPage(),
   presentAsChrome: async () => {},
   ServerBrowserContexts: class {
     private readonly onClose: ((context: BrowserContext) => void) | undefined;
