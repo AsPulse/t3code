@@ -144,6 +144,9 @@ main() {
   if [[ ! -x "$pnpm_dir/node_modules/.bin/pnpm" ]]; then
     npm install --prefix "$pnpm_dir" --ignore-scripts --no-audit --no-fund "pnpm@$pnpm_version"
   fi
+  # --ignore-scripts leaves pnpm's shebang-less placeholder, which electron-builder's
+  # spawn rejects with ENOEXEC. install.js swaps in the native binary.
+  (cd "$pnpm_dir/node_modules/pnpm" && node install.js)
   export PATH="$node_dir/bin:$pnpm_dir/node_modules/.bin:$PATH"
 
   time pnpm install --frozen-lockfile \
