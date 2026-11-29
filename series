@@ -2,6 +2,7 @@
 # 先頭の単語がブランチ名で、残りはメモ。外したブランチは消さずにコメントアウトし、理由を書く。
 #
 # branch               note
+carry/backport-39362   upstream の #39362（bddcfb717c）を先に取り込む。Antigravity で delegate_task などの大きい T3 MCP ツールが共有予算から捨てられるのを、tool_call proxy への遅延で防ぐ。v0.1.13 より後の upstream リリースに入ったら外す
 carry/delegate-runtime-mode-override delegate_task の runtime mode を provider instance / model ごとの設定で上書きする
 carry/fork-release     aspulse-v* タグの push で Linux x64 CLI tarball をビルドし Release に載せる
 carry/telemetry-off-skips-identity-read テレメトリ無効時は識別子のためにプロバイダーのログインファイルや anonymous ID を読まない
