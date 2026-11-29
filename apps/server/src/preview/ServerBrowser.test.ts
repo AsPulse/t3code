@@ -2747,7 +2747,7 @@ it.effect("a page's file picker goes to the controller and takes its uploaded fi
 );
 
 /** A controlling viewer on a real Chromium page; `click` presses and releases at a point. */
-const realSelectPage = (html: string) =>
+const realViewerPage = (html: string, url?: string) =>
   Effect.gen(function* () {
     const chromiumBrowser = yield* Effect.acquireRelease(
       Effect.promise(() => chromium.launch({ headless: true })),
@@ -2757,7 +2757,14 @@ const realSelectPage = (html: string) =>
     realContextOverride = context;
     const { browser, tabId } = yield* ready;
     const page = context.pages()[0]!;
-    yield* Effect.promise(() => page.setContent(html));
+    yield* Effect.promise(async () => {
+      if (url === undefined) {
+        await page.setContent(html);
+      } else {
+        await page.route(url, (route) => route.fulfill({ contentType: "text/html", body: html }));
+        await page.goto(url);
+      }
+    });
     const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
     yield* viewer.input({ type: "takeControl" });
     yield* Queue.clear(viewer.output);
@@ -2775,11 +2782,48 @@ const realSelectPage = (html: string) =>
     return { page, viewer, click, output, evaluate };
   });
 
+it.live("the viewer can type and cancel a pending passkey request", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { page, viewer, click, evaluate } = yield* realViewerPage(
+        `<button id="start" style="position: absolute; left: 20px; top: 20px">Create passkey</button>
+        <input style="position: absolute; left: 20px; top: 60px">
+        <button id="cancel" style="position: absolute; left: 20px; top: 100px">Cancel</button>
+        <script>
+          const controller = new AbortController();
+          document.getElementById("start").onclick = () => {
+            window.requestResult = navigator.credentials.create({
+              signal: controller.signal,
+              publicKey: {
+                challenge: new Uint8Array(32),
+                rp: { id: "localhost", name: "Passkey test" },
+                user: { id: new Uint8Array([1]), name: "test", displayName: "Test" },
+                pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+                authenticatorSelection: { residentKey: "required" },
+              },
+            }).catch((error) => error.name);
+          };
+          document.getElementById("cancel").onclick = () => controller.abort();
+        </script>`,
+        "http://localhost/passkey",
+      );
+      yield* click(40, 30);
+      yield* click(40, 70);
+      yield* viewer.input({ type: "text", text: "still editable" });
+      expect(yield* Effect.promise(() => page.locator("input").inputValue())).toBe(
+        "still editable",
+      );
+      yield* click(40, 110);
+      expect(yield* evaluate("window.requestResult")).toBe("AbortError");
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.live("a click on a native select offers its options to the viewer and takes its choice", () =>
   Effect.scoped(
     Effect.gen(function* () {
       // Chromium draws the select popup outside the page, so the screencast never shows it.
-      const { viewer, click, output, evaluate } = yield* realSelectPage(
+      const { viewer, click, output, evaluate } = yield* realViewerPage(
         `<select style="position: absolute; left: 40px; top: 60px; width: 200px; height: 30px">
           <option>One</option><option disabled>Two</option><option selected>Three</option>
         </select>
@@ -2827,7 +2871,7 @@ it.live("a click on a native select offers its options to the viewer and takes i
 it.live("a relayed select press reaches page handlers, and a page can keep its own press", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { page, viewer, click, output, evaluate } = yield* realSelectPage(
+      const { page, viewer, click, output, evaluate } = yield* realViewerPage(
         `<style>
           select { position: absolute; left: 40px; width: 200px; height: 30px }
           #custom, #custom::picker(select) { appearance: base-select }
@@ -2974,7 +3018,7 @@ it.live("a relayed select press reaches page handlers, and a page can keep its o
 it.live("a select answer applies the option that was offered, wherever the page moved it", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { viewer, click, output, evaluate } = yield* realSelectPage(
+      const { viewer, click, output, evaluate } = yield* realViewerPage(
         `<select style="position: absolute; left: 40px; top: 20px; width: 200px; height: 30px">
           <option hidden>Pick</option><option>One</option><option selected>Two</option>
           <option style="display: none">Gone</option><optgroup hidden><option>Ghost</option></optgroup>
@@ -3015,7 +3059,7 @@ it.live("a select answer applies the option that was offered, wherever the page 
 it.live("navigating away or releasing control withdraws an offered select menu", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      const { page, viewer, click, output } = yield* realSelectPage(
+      const { page, viewer, click, output } = yield* realViewerPage(
         `<select style="position: absolute; left: 40px; top: 20px; width: 200px; height: 30px">
           <option>One</option><option>Two</option>
         </select>`,
