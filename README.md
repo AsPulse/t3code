@@ -11,8 +11,9 @@
 | `main` | upstream の `main` をそのまま追う。自分のコミットは載せない | 永続 |
 | `carry/<name>` | 自分専用で持ち続ける機能。1 機能につき 1 本 | upstream に同等機能が入るまで |
 | `upstream-pr/<name>` | upstream に PR を出している修正。取り込まれたら消す | PR が閉じるまで |
-| `aspulse/<tag>` | upstream のタグに `series` のブランチを全部 merge したもの。実際にビルドして使う | 作り直さない。古いものはロールバック用に残す |
 | `meta` | このブランチ。運用文書、`series`、開発用 `flake.nix` | 永続 |
+
+リリース用の統合ブランチは作りません。upstream のタグに `series` のブランチを全部 merge したコミットへ `aspulse-<tag>` タグ（例: `aspulse-v0.1.13`）を打ち、そのまま push します。古いタグはロールバック用に残します。
 
 `carry/*` と `upstream-pr/*` は、必ず upstream のリリースタグから生やします。機能どうしは互いに依存させません。依存がどうしても必要なときだけ、後の機能を前の機能のブランチの上に積みます。
 
@@ -23,7 +24,7 @@ carry/a ────────┴─ a1 a2         ├─ a1' a2'   (v0.1.12 �
 carry/b ────────┴─ b1            ├─ b1'
 carry/c ────────┴─ c1            ×            (upstream に同等機能が入ったので外す)
                                  │
-aspulse/v0.1.11                  aspulse/v0.1.12
+tag: aspulse-v0.1.11             tag: aspulse-v0.1.12
 = v0.1.11 + a + b + c            = v0.1.12 + a' + b'
 ```
 
@@ -31,7 +32,7 @@ aspulse/v0.1.11                  aspulse/v0.1.12
 
 ## `series` ファイル
 
-統合ブランチに何をどの順で入れるかは、このブランチの [`series`](./series) が決めます。
+リリースタグ (`aspulse-<tag>`) に何をどの順で入れるかは、このブランチの [`series`](./series) が決めます。
 
 ```
 # branch               note
@@ -140,42 +141,43 @@ git range-diff "$OLD..carry/<name>@{1}" "$NEW..carry/<name>"
 
 コンフリクトの解き方を間違えると、ここでパッチの中身が変わって見えます。
 
-### 4. 統合ブランチを組み立てる
+### 4. リリースを組み立てる
 
 ```sh
-git switch -c "aspulse/$NEW" "$NEW"
+git switch --detach "$NEW"
 git show meta:series | grep -v '^\s*#' | awk 'NF { print $1 }' | while read -r branch; do
   git merge --no-ff --no-edit "$branch" || break
 done
 ```
 
-`series` は `meta` ブランチから直接読むので、`meta` の worktree がなくても動きます。merge は 1 本ずつ行い、パッチどうしのコンフリクトがどの組み合わせで起きたかが分かるようにしています。
+detached HEAD のまま組み立てるので、リリースごとにブランチが増えません。`series` は `meta` ブランチから直接読むので、`meta` の worktree がなくても動きます。merge は 1 本ずつ行い、パッチどうしのコンフリクトがどの組み合わせで起きたかが分かるようにしています。
 
-パッチどうしが同じ箇所を触っていると、統合ブランチを作り直すたびに同じコンフリクトが起きます。rerere はそのときの解き方を記録し、次から自動で当て直します。手順 2 の rebase では、前回解いた結果がすでにパッチの中身になっているので、rerere の記録はほとんど当たりません。
+パッチどうしが同じ箇所を触っていると、リリースを組み立て直すたびに同じコンフリクトが起きます。rerere はそのときの解き方を記録し、次から自動で当て直します。手順 2 の rebase では、前回解いた結果がすでにパッチの中身になっているので、rerere の記録はほとんど当たりません。
 
 - 記録は `.git/rr-cache/` にあり、全部の worktree で共有されます。push されないので、別のマシンでは使えません
 - `git gc` のときに、解決済みの記録は 60 日（`gc.rerereResolved`）、未解決の記録は 15 日（`gc.rerereUnresolved`）で消えます
 - 毎回同じ組み合わせでぶつかるなら、片方をもう片方の上に積んで依存関係にするほうが根本的な対処です
 
-### 5. ビルドして確認したら push する
+### 5. ビルドして確認したら、パッチブランチを push する
 
 ```sh
-git push origin "aspulse/$NEW"
 git push --force-with-lease origin carry/<name> upstream-pr/<name> ...
 ```
 
-rebase した `carry/*` と `upstream-pr/*` は履歴が書き換わるので、`--force-with-lease` が必要です。`aspulse/*` は作り直さないので、force push は不要です。
+rebase した `carry/*` と `upstream-pr/*` は履歴が書き換わるので、`--force-with-lease` が必要です。
 
-### 6. 配布物をビルドする
+### 6. タグを打って配布物をビルドする
 
-`aspulse-$NEW` タグを push すると、「Fork Release」が Linux x64 の CLI tarball をビルドし、タグと同じ名前の GitHub Release に載せます。
+手順 4 で組み立てた detached HEAD に `aspulse-$NEW` タグを打って push すると、「Fork Release」が Linux x64 の CLI tarball をビルドし、タグと同じ名前の GitHub Release に載せます。
 
 ```sh
-git tag "aspulse-$NEW" "aspulse/$NEW"
+git tag "aspulse-$NEW" HEAD
 git push origin "aspulse-$NEW"
 ```
 
 同じ upstream バージョンで作り直すときは、`aspulse-$NEW-2` のように末尾に番号を付けます。CI の進み具合は Actions タブの「Fork Release」で見ます。
+
+タグが指すマージコミット群は、どのブランチにも属していなくても `git push origin "aspulse-$NEW"` でまとめて push され、タグがある限り残ります。別マシンからそのコミットを取り寄せるときは `git fetch --tags origin` を使います（`build-mac.sh` は自動で `--tags` を付けて fetch します）。
 
 macOS arm64 の DMG は、Nix と Xcode Command Line Tools が使える Apple Silicon Mac でビルドします。push したタグを指定してください。
 
@@ -202,7 +204,7 @@ ditto -x -k "<zip>" /Applications
 - **一部だけ置き換わった**：`carry/<name>` を「upstream の機能に足りない差分だけ」まで削って rebase し直します。削った経緯は `series` のメモに書きます
 - **`upstream-pr/*` が取り込まれた**：`series` から外し、ブランチを消します
 
-統合ブランチは毎回タグから作り直すので、外した機能の残骸は新しい統合ブランチに残りません。
+リリースタグは毎回 upstream のタグから組み直すので、外した機能の残骸は新しいリリースに残りません。
 
 ## コンフリクトを減らすために
 
