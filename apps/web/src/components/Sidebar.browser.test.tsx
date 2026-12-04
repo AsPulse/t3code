@@ -747,21 +747,33 @@ describe("sidebar Bot Workspace", () => {
       expect(getComputedStyle(viewport).overscrollBehaviorX).toBe("auto");
 
       await act(() => {
-        spaces.scrollTo({ left: spaces.clientWidth, behavior: "instant" });
-        spaces.dispatchEvent(new Event("scrollend"));
+        const left = spaces.clientWidth * 0.1;
+        spaces.scrollTo({ left, behavior: "instant" });
+        expect(spaces.scrollLeft).toBe(left);
       });
-      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      await vi.waitFor(() => expect(spaces.scrollLeft).toBe(0));
+      expect(useSidebarBotMode.getState().mode).toBe("work");
+
+      await act(() => {
+        spaces.scrollTo({ left: spaces.clientWidth * 0.2, behavior: "instant" });
+      });
+      await vi.waitFor(() => expect(useSidebarBotMode.getState().mode).toBe("bots"));
+      await vi.waitFor(() => expect(spaces.scrollLeft).toBe(spaces.clientWidth));
       await expect.element(workPane).toHaveAttribute("inert");
       await expect.element(botsPane).not.toHaveAttribute("inert");
       secondaryBot.focus({ preventScroll: true });
       expect(document.activeElement).toBe(secondaryBot);
 
-      await userEvent.click(workToggle);
+      await act(() => {
+        spaces.scrollTo({ left: spaces.clientWidth * 0.8, behavior: "instant" });
+      });
+      await vi.waitFor(() => expect(useSidebarBotMode.getState().mode).toBe("work"));
       await vi.waitFor(() => expect(spaces.scrollLeft).toBe(0));
-      expect(useSidebarBotMode.getState().mode).toBe("work");
 
+      const settledAt = vi.fn<(left: number) => void>();
+      spaces.addEventListener("scrollend", () => settledAt(spaces.scrollLeft));
       await userEvent.click(botsToggle);
-      await vi.waitFor(() => expect(spaces.scrollLeft).toBe(spaces.clientWidth));
+      await vi.waitFor(() => expect(settledAt).toHaveBeenLastCalledWith(spaces.clientWidth));
       expect(useSidebarBotMode.getState().mode).toBe("bots");
 
       container.style.width = "240px";
@@ -769,6 +781,10 @@ describe("sidebar Bot Workspace", () => {
       await vi.waitFor(() => expect(spaces.scrollLeft).toBe(240));
       expect(useSidebarBotMode.getState().mode).toBe("bots");
       await expect.element(workPane).toHaveAttribute("inert");
+
+      await userEvent.click(workToggle);
+      await vi.waitFor(() => expect(settledAt).toHaveBeenLastCalledWith(0));
+      expect(useSidebarBotMode.getState().mode).toBe("work");
     },
   );
 });

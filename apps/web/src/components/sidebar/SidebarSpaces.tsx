@@ -39,18 +39,17 @@ export interface SidebarPaneProps {
 }
 
 const panes = ["work", "bots"] as const;
+const PANE_SWITCH_THRESHOLD = 0.15;
 
-function whenLaidOut(element: HTMLElement, run: () => void): (() => void) | undefined {
-  if (element.clientWidth > 0) {
-    run();
-    return undefined;
-  }
-  const stop = observeResize(element, () => {
-    if (element.clientWidth === 0) return;
-    stop();
-    run();
+function scrollToPane(viewport: HTMLDivElement, mode: SidebarBotMode, behavior?: ScrollBehavior) {
+  const left = mode === "bots" ? viewport.clientWidth : 0;
+  if (Math.abs(viewport.scrollLeft - left) < 1) return;
+  viewport.scrollTo({
+    left,
+    behavior:
+      behavior ??
+      (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"),
   });
-  return stop;
 }
 
 export function SidebarSpaces({
@@ -69,31 +68,29 @@ export function SidebarSpaces({
   const mode = useSidebarBotMode((state) => state.mode);
   const hasBotWorkspace = botIndex.workspaces.length > 0;
   const viewportRef = useRef<HTMLDivElement>(null);
-  const alignedViewport = useRef<HTMLDivElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aligns the scrollport before paint on mount and when a command changes spaces
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pane offset depends on layout and must match before paint
   useLayoutEffect(() => {
     const viewport = hasBotWorkspace ? viewportRef.current : null;
-    if (viewport === null) {
-      alignedViewport.current = null;
-      return;
-    }
-    const align = () => {
-      const left = mode === "bots" ? viewport.clientWidth : 0;
-      const instant =
-        alignedViewport.current !== viewport ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      alignedViewport.current = viewport;
-      if (Math.abs(viewport.scrollLeft - left) < 1) return;
-      viewport.scrollTo({ left, behavior: instant ? "instant" : "smooth" });
-    };
+    if (viewport === null) return;
+    const align = () => scrollToPane(viewport, useSidebarBotMode.getState().mode, "instant");
+    align();
+    return observeResize(viewport, align);
+  }, [hasBotWorkspace]);
 
-    if (viewport.clientWidth === 0) alignedViewport.current = null;
-    return whenLaidOut(viewport, align);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sidebar commands can change the mode independently of the scrollport
+  useLayoutEffect(() => {
+    const viewport = hasBotWorkspace ? viewportRef.current : null;
+    if (viewport !== null) scrollToPane(viewport, mode);
   }, [hasBotWorkspace, mode]);
 
   function syncModeFromSettledScroll(viewport: HTMLDivElement) {
-    if (viewport.clientWidth === 0) return;
-    setSidebarBotMode(Math.round(viewport.scrollLeft / viewport.clientWidth) < 1 ? "work" : "bots");
+    const width = viewport.clientWidth;
+    if (width === 0) return;
+    const progress = (viewport.scrollLeft - (mode === "bots" ? width : 0)) / width;
+    const direction = progress > 0 ? "bots" : "work";
+    const nextMode = Math.abs(progress) >= PANE_SWITCH_THRESHOLD ? direction : mode;
+    if (nextMode === mode) scrollToPane(viewport, mode);
+    else setSidebarBotMode(nextMode);
   }
 
   const navigateToThread = (threadRef: ScopedThreadRef) => {
@@ -128,7 +125,7 @@ export function SidebarSpaces({
           <div
             ref={viewportRef}
             data-sidebar-spaces=""
-            className="flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             onScrollEnd={(event) => syncModeFromSettledScroll(event.currentTarget)}
           >
             {panes.map((pane) => (
@@ -136,7 +133,7 @@ export function SidebarSpaces({
                 key={pane}
                 data-sidebar-pane={pane}
                 inert={pane !== mode}
-                className="flex w-full min-w-0 shrink-0 snap-start snap-always flex-col"
+                className="flex w-full min-w-0 shrink-0 flex-col"
               >
                 <Pane
                   {...paneProps}
