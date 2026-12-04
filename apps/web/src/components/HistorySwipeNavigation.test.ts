@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isMomentumTail } from "./trackpadSwipe";
+import { isMomentumTail } from "./HistorySwipeNavigation";
 
 describe("isMomentumTail", () => {
   it.each([

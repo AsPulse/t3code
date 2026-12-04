@@ -77,23 +77,6 @@ describe("HistorySwipeNavigation", () => {
     expect(navigateHistory).toHaveBeenCalledTimes(navigates ? 1 : 0);
   });
 
-  it("a swipe on the sidebar space surface keeps the thread", async () => {
-    navigateHistory.mockReset();
-    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
-    await using screen = await render(
-      <>
-        <HistorySwipeNavigation />
-        <div data-sidebar-space-swipe="">
-          <span>Sidebar content</span>
-        </div>
-      </>,
-    );
-
-    swipe(screen.getByText("Sidebar content").element(), -130);
-
-    expect(navigateHistory).not.toHaveBeenCalled();
-  });
-
   it("a horizontal mouse wheel tick off macOS keeps the thread", async () => {
     navigateHistory.mockReset();
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");

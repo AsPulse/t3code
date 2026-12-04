@@ -18,7 +18,7 @@ import {
 } from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, fakeTimers, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
@@ -582,20 +582,31 @@ describe("sidebar settled pagination", () => {
   });
 });
 
-async function swipeSidebar(target: Element, deltaX: number) {
-  using _timers = fakeTimers();
-  await act(() => {
-    target.dispatchEvent(new WheelEvent("wheel", { deltaX, bubbles: true, composed: true }));
-    vi.advanceTimersByTime(200);
-  });
-}
-
 describe("sidebar Bot Workspace", () => {
-  it.each([true, false])(
-    "routes bot rows and handles space swipes when a workspace is enabled (%s)",
-    async (enabled) => {
+  it.each([
+    { enabled: false, initialMode: "bots", reducedMotion: false },
+    { enabled: true, initialMode: "work", reducedMotion: false },
+    { enabled: true, initialMode: "bots", reducedMotion: true },
+  ] as const)(
+    "renders the thread spaces (workspace=$enabled, mode=$initialMode, reduced motion=$reducedMotion)",
+    async ({ enabled, initialMode, reducedMotion }) => {
       using stack = new DisposableStack();
-      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+      const style = document.createElement("style");
+      style.textContent = appCss;
+      document.head.append(style);
+      stack.defer(() => style.remove());
+      const matchMedia = window.matchMedia.bind(window);
+      using _motion = vi
+        .spyOn(window, "matchMedia")
+        .mockImplementation((query) =>
+          matchMedia(
+            query === "(prefers-reduced-motion: reduce)"
+              ? reducedMotion
+                ? "all"
+                : "not all"
+              : query,
+          ),
+        );
       const workProject = project("coding");
       const botProject = project("bot-workspace");
       const resident = threadShell(botProject.id, 1);
@@ -656,25 +667,31 @@ describe("sidebar Bot Workspace", () => {
           botProject.environmentId,
         ),
       );
-      useSidebarBotMode.setState({ mode: enabled ? "work" : "bots" });
+      useSidebarBotMode.setState({ mode: initialMode });
       stack.defer(() => {
         useSidebarBotMode.setState({ mode: "work" });
         vi.mocked(useBotWorkspaceIndex).mockReset();
       });
+      const container = document.createElement("div");
+      container.style.width = "320px";
       await using screen = await render(
         <SidebarProvider>
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
         </SidebarProvider>,
+        { container },
       );
 
-      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
+      const spaces = screen.container.querySelector<HTMLElement>("[data-sidebar-spaces]");
       if (!enabled) {
-        await swipeSidebar(screen.getByText(work.title, { exact: true }).element(), -130);
+        expect(spaces).toBeNull();
+        expect(screen.container.querySelectorAll("[data-sidebar=content]")).toHaveLength(1);
         expect(useSidebarBotMode.getState().mode).toBe("bots");
-        expect(screen.container.querySelector("[data-sidebar-space-swipe]")).toBeNull();
         await expect
           .element(screen.getByRole("group", { name: "Sidebar mode" }))
           .not.toBeInTheDocument();
+        await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
         await expect
           .element(screen.getByText(taggedTask.title, { exact: true }))
           .toBeInTheDocument();
@@ -682,47 +699,76 @@ describe("sidebar Bot Workspace", () => {
         return;
       }
 
-      await expect.element(screen.getByRole("button", { name: "Build bot" })).toBeInTheDocument();
-      await expect
-        .element(screen.getByText(resident.title, { exact: true }))
-        .not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText(workspaceThread.title, { exact: true }))
-        .not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText(taggedTask.title, { exact: true }))
-        .not.toBeInTheDocument();
+      if (spaces === null) throw new Error("Sidebar spaces are missing.");
+      expect(spaces.clientWidth).toBe(320);
+      expect(spaces.scrollWidth).toBe(640);
+      expect(spaces.scrollLeft).toBe(initialMode === "bots" ? 320 : 0);
 
-      await userEvent.click(screen.getByRole("button", { name: "Bots", exact: true }));
+      const workElement = spaces.querySelector<HTMLElement>('[data-sidebar-pane="work"]');
+      const botsElement = spaces.querySelector<HTMLElement>('[data-sidebar-pane="bots"]');
+      if (workElement === null || botsElement === null)
+        throw new Error("Both thread spaces must be rendered.");
+      const workPane = page.elementLocator(workElement);
+      const botsPane = page.elementLocator(botsElement);
+      await expect.element(workPane.getByText(work.title, { exact: true })).toBeInTheDocument();
       await expect
-        .element(screen.getByText(secondary.title, { exact: true }))
-        .not.toBeInTheDocument();
-      await expect.element(screen.getByText("Review bot", { exact: true })).toBeInTheDocument();
-      await expect
-        .element(screen.getByText(workspaceThread.title, { exact: true }))
+        .element(botsPane.getByText(workspaceThread.title, { exact: true }))
         .toBeInTheDocument();
-      await expect.element(screen.getByText(taggedTask.title, { exact: true })).toBeInTheDocument();
-      await expect.element(screen.getByText(work.title, { exact: true })).not.toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole("button", { name: "Work", exact: true }));
-      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
-      await expect.element(screen.getByText("Review bot", { exact: true })).not.toBeInTheDocument();
-
-      const workToggle = screen.getByRole("button", { name: "Work", exact: true }).element();
-      await swipeSidebar(workToggle, 60);
-      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
       await expect
-        .element(screen.getByText(taggedTask.title, { exact: true }))
-        .not.toBeInTheDocument();
+        .element(botsPane.getByText(taggedTask.title, { exact: true }))
+        .toBeInTheDocument();
+      await expect.element(botsPane.getByText(work.title, { exact: true })).not.toBeInTheDocument();
+      for (const thread of [resident, secondary]) {
+        await expect
+          .element(screen.getByText(thread.title, { exact: true }))
+          .not.toBeInTheDocument();
+      }
+      await expect.element(screen.getByRole("button", { name: "Build bot" })).toBeInTheDocument();
+      await expect.element(botsPane.getByText("Review bot", { exact: true })).toBeInTheDocument();
 
-      await swipeSidebar(workToggle, 130);
-      const task = screen.getByText(taggedTask.title, { exact: true });
-      await expect.element(task).toBeInTheDocument();
-      await expect.element(screen.getByText(work.title, { exact: true })).not.toBeInTheDocument();
+      const workToggle = screen.getByRole("button", { name: "Work", exact: true });
+      const botsToggle = screen.getByRole("button", { name: "Bots", exact: true });
+      if (reducedMotion) {
+        await expect.element(workPane).toHaveAttribute("inert");
+        using scrollTo = vi.spyOn(spaces, "scrollTo");
+        await userEvent.click(workToggle);
+        expect(scrollTo).toHaveBeenCalledWith({ left: 0, behavior: "instant" });
+        expect(spaces.scrollLeft).toBe(0);
+        return;
+      }
 
-      await swipeSidebar(task.element(), -130);
-      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
-      await expect.element(task).not.toBeInTheDocument();
+      await expect.element(workPane).not.toHaveAttribute("inert");
+      await expect.element(botsPane).toHaveAttribute("inert");
+      const secondaryBot = botsPane.getByRole("button", { name: "Review bot" }).element();
+      secondaryBot.focus({ preventScroll: true });
+      expect(document.activeElement).not.toBe(secondaryBot);
+      const viewport = workElement.querySelector("[data-slot=scroll-area-viewport]");
+      if (viewport === null) throw new Error("Work thread list viewport is missing.");
+      expect(getComputedStyle(viewport).overscrollBehaviorX).toBe("auto");
+
+      await act(() => {
+        spaces.scrollTo({ left: spaces.clientWidth, behavior: "instant" });
+        spaces.dispatchEvent(new Event("scrollend"));
+      });
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      await expect.element(workPane).toHaveAttribute("inert");
+      await expect.element(botsPane).not.toHaveAttribute("inert");
+      secondaryBot.focus({ preventScroll: true });
+      expect(document.activeElement).toBe(secondaryBot);
+
+      await userEvent.click(workToggle);
+      await vi.waitFor(() => expect(spaces.scrollLeft).toBe(0));
+      expect(useSidebarBotMode.getState().mode).toBe("work");
+
+      await userEvent.click(botsToggle);
+      await vi.waitFor(() => expect(spaces.scrollLeft).toBe(spaces.clientWidth));
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+
+      container.style.width = "240px";
+      expect(spaces.clientWidth).toBe(240);
+      await vi.waitFor(() => expect(spaces.scrollLeft).toBe(240));
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      await expect.element(workPane).toHaveAttribute("inert");
     },
   );
 });
