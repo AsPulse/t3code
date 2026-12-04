@@ -1,35 +1,17 @@
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { cn, isMacPlatform } from "../lib/utils";
-import { canNavigateHistory, navigateHistory, type HistoryDirection } from "../navigationHistory";
-
-const SWIPE_TRIGGER_DISTANCE = 120;
-// Movement needed before the gesture picks an axis; first events are often diagonal.
-const SWIPE_AXIS_LOCK_DISTANCE = 8;
-// Vertical scrolls drift sideways, so a swipe's horizontal travel must clearly dominate once
-// it has moved far enough for its direction to be more than noise.
-const SWIPE_HORIZONTAL_DOMINANCE = 2;
-const SWIPE_DOMINANCE_DISTANCE = 30;
-const MOMENTUM_SAMPLE_SIZE = 5;
+import { cn } from "../lib/utils";
+import { canNavigateHistory, navigateHistory } from "../navigationHistory";
+import {
+  listenForTrackpadSwipes,
+  SWIPE_TRIGGER_DISTANCE,
+  type SwipeDirection,
+} from "./trackpadSwipe";
 
 type SwipeBounds = { left: number; top: number; width: number; height: number };
-type SwipeGesture =
-  | { kind: "pending"; path: EventTarget[]; y: number; sumX: number; sumY: number }
-  | {
-      kind: "tracking";
-      direction: HistoryDirection;
-      distance: number;
-      deltas: number[];
-      travelX: number;
-      travelY: number;
-      y: number;
-      bounds: SwipeBounds;
-    }
-  // Not a swipe, or one already decided: the rest of its events are ignored.
-  | { kind: "ignored" };
 type SwipeIndicatorState = {
-  direction: HistoryDirection;
+  direction: SwipeDirection;
   progress: number;
   y: number;
   bounds: SwipeBounds;
@@ -43,147 +25,41 @@ function readMainContentBounds(): SwipeBounds {
   return { left, top, width, height };
 }
 
-// `event.target` stops at a shadow host; the composed path also reaches scrollers inside it.
-function hasHorizontalScroller(path: readonly EventTarget[]): boolean {
-  for (const element of path) {
-    if (!(element instanceof Element) || element.scrollWidth <= element.clientWidth) continue;
-    const { overflowX } = getComputedStyle(element);
-    if (overflowX !== "auto" && overflowX !== "scroll") continue;
-    return true;
-  }
-  return false;
-}
-
-function isVerticalScroll(travelX: number, travelY: number): boolean {
-  return (
-    travelX + travelY >= SWIPE_DOMINANCE_DISTANCE && travelX <= SWIPE_HORIZONTAL_DOMINANCE * travelY
-  );
-}
-
-function lockSwipeAxis(
-  pending: Extract<SwipeGesture, { kind: "pending" }>,
-): Exclude<SwipeGesture, { kind: "pending" }> {
-  const { path, sumX, sumY } = pending;
-  if (Math.abs(sumX) <= Math.abs(sumY) || isVerticalScroll(Math.abs(sumX), Math.abs(sumY))) {
-    return { kind: "ignored" };
-  }
-  // Preview contents can scroll in another document or on the server, outside this DOM.
-  if (
-    path.some(
-      (node) =>
-        node instanceof Element &&
-        node.matches(
-          '[role="dialog"], [role="alertdialog"], [data-preview-panel-mode], [data-preview-viewport], [data-server-browser-surface]',
-        ),
-    )
-  ) {
-    return { kind: "ignored" };
-  }
-  if (hasHorizontalScroller(path)) return { kind: "ignored" };
-  const direction = sumX < 0 ? "back" : "forward";
-  if (!canNavigateHistory(direction)) return { kind: "ignored" };
-  return {
-    kind: "tracking",
-    direction,
-    distance: Math.abs(sumX),
-    deltas: [],
-    travelX: Math.abs(sumX),
-    travelY: Math.abs(sumY),
-    y: pending.y,
-    bounds: readMainContentBounds(),
-  };
-}
-
-/**
- * macOS momentum after the fingers lift decays by a near-constant ratio per
- * event; finger movement is noisier. Deltas are signed along the swipe.
- */
-export function isMomentumTail(deltas: readonly number[]): boolean {
-  if (deltas.length < MOMENTUM_SAMPLE_SIZE) return false;
-  const recent = deltas.slice(-MOMENTUM_SAMPLE_SIZE);
-  if (recent.some((delta) => delta <= 0)) return false;
-  const ratios = recent.slice(1).map((delta, index) => delta / recent[index]!);
-  return (
-    ratios.every((ratio) => ratio >= 0.7 && ratio < 1) &&
-    Math.max(...ratios) - Math.min(...ratios) < 0.1
-  );
-}
-
-/**
- * Two-finger horizontal trackpad swipes go back and forward, like a browser.
- * macOS only: on Windows and Linux a mouse tilt wheel is indistinguishable from a trackpad swipe.
- */
+/** Two-finger horizontal trackpad swipes go back and forward, like a browser. */
 export function HistorySwipeNavigation() {
   const [swipe, setSwipe] = useState<SwipeIndicatorState | null>(null);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window wheel and desktop gesture listeners track trackpad swipes
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the indicator follows wheel gestures claimed by history
   useEffect(() => {
-    if (!isMacPlatform(navigator.platform)) return;
-    let gesture: SwipeGesture | null = null;
     const hideIndicator = () =>
       setSwipe((current) => (current === null ? null : { ...current, tracking: false }));
-    // The fingers lifted: navigate if the swipe went far enough, then ignore its momentum.
-    const release = () => {
-      if (gesture?.kind === "tracking" && gesture.distance >= SWIPE_TRIGGER_DISTANCE) {
-        navigateHistory(gesture.direction);
+    return listenForTrackpadSwipes(({ path, direction, clientY }) => {
+      if (
+        path.some(
+          (node) => node instanceof Element && node.hasAttribute("data-sidebar-space-swipe"),
+        ) ||
+        !canNavigateHistory(direction)
+      ) {
+        return null;
       }
-      gesture = { kind: "ignored" };
-      hideIndicator();
-    };
-    // Chromium brackets each trackpad scroll, momentum included, with these.
-    const unsubscribeScrollBegin = window.desktopBridge?.onTrackpadScrollBegin(() => {
-      if (gesture?.kind === "ignored") gesture = null;
+      const bounds = readMainContentBounds();
+      return {
+        update(distance) {
+          setSwipe({
+            direction,
+            progress: Math.min(1, distance / SWIPE_TRIGGER_DISTANCE),
+            y: clientY,
+            bounds,
+            tracking: true,
+          });
+        },
+        release(distance) {
+          if (distance >= SWIPE_TRIGGER_DISTANCE) navigateHistory(direction);
+          hideIndicator();
+        },
+        cancel: hideIndicator,
+      };
     });
-    const unsubscribeScrollEnd = window.desktopBridge?.onTrackpadScrollEnd(() => {
-      if (gesture?.kind === "tracking") release();
-      gesture = null;
-    });
-    const onWheel = (event: WheelEvent) => {
-      if (event.shiftKey) {
-        if (gesture?.kind === "tracking") hideIndicator();
-        gesture = { kind: "ignored" };
-        return;
-      }
-      if (gesture === null) {
-        gesture =
-          event.ctrlKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL
-            ? { kind: "ignored" }
-            : { kind: "pending", path: event.composedPath(), y: event.clientY, sumX: 0, sumY: 0 };
-      }
-      if (gesture.kind === "ignored") return;
-      if (gesture.kind === "pending") {
-        gesture.sumX += event.deltaX;
-        gesture.sumY += event.deltaY;
-        if (Math.abs(gesture.sumX) + Math.abs(gesture.sumY) < SWIPE_AXIS_LOCK_DISTANCE) return;
-        gesture = lockSwipeAxis({ ...gesture, path: [...gesture.path, ...event.composedPath()] });
-        if (gesture.kind === "ignored") return;
-      } else {
-        const delta = gesture.direction === "back" ? -event.deltaX : event.deltaX;
-        if (event.deltaX === 0 && event.deltaY === 0) return release();
-        gesture.travelX += Math.abs(event.deltaX);
-        gesture.travelY += Math.abs(event.deltaY);
-        if (isVerticalScroll(gesture.travelX, gesture.travelY)) {
-          gesture = { kind: "ignored" };
-          return hideIndicator();
-        }
-        gesture.deltas = [...gesture.deltas.slice(1 - MOMENTUM_SAMPLE_SIZE), delta];
-        if (isMomentumTail(gesture.deltas)) return release();
-        gesture.distance = Math.max(0, gesture.distance + delta);
-      }
-      setSwipe({
-        direction: gesture.direction,
-        progress: Math.min(1, gesture.distance / SWIPE_TRIGGER_DISTANCE),
-        y: gesture.y,
-        bounds: gesture.bounds,
-        tracking: true,
-      });
-    };
-    window.addEventListener("wheel", onWheel, { capture: true, passive: true });
-    return () => {
-      unsubscribeScrollBegin?.();
-      unsubscribeScrollEnd?.();
-      window.removeEventListener("wheel", onWheel, { capture: true });
-    };
   }, []);
 
   return swipe === null ? null : <SwipeIndicator {...swipe} />;

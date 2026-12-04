@@ -5700,5 +5700,8 @@
   "99451a5d2d40440f": "Retirada por {by}.",
   "3ee30a50b70fffab": "Retirada por {by}: {reason}",
   "201490988858b511": "retirada por {by}",
-  "46d614fa7b4bf1e5": "Execuções de workflow"
+  "46d614fa7b4bf1e5": "Execuções de workflow",
+  "cc5f9cf3b387f2d5": "Atualizando o contexto…",
+  "19c8ee68aece6b3c": "Não foi possível atualizar o contexto",
+  "bc7fbd14e684173f": "Contexto atualizado"
 }
