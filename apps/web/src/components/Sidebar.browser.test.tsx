@@ -582,11 +582,20 @@ describe("sidebar settled pagination", () => {
   });
 });
 
+async function swipeSidebar(target: Element, deltaX: number) {
+  using _timers = fakeTimers();
+  await act(() => {
+    target.dispatchEvent(new WheelEvent("wheel", { deltaX, bubbles: true, composed: true }));
+    vi.advanceTimersByTime(200);
+  });
+}
+
 describe("sidebar Bot Workspace", () => {
   it.each([true, false])(
-    "routes bot rows only when a workspace is enabled (%s)",
+    "routes bot rows and handles space swipes when a workspace is enabled (%s)",
     async (enabled) => {
       using stack = new DisposableStack();
+      using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
       const workProject = project("coding");
       const botProject = project("bot-workspace");
       const resident = threadShell(botProject.id, 1);
@@ -660,6 +669,9 @@ describe("sidebar Bot Workspace", () => {
 
       await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
       if (!enabled) {
+        await swipeSidebar(screen.getByText(work.title, { exact: true }).element(), -130);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(screen.container.querySelector("[data-sidebar-space-swipe]")).toBeNull();
         await expect
           .element(screen.getByRole("group", { name: "Sidebar mode" }))
           .not.toBeInTheDocument();
@@ -695,6 +707,22 @@ describe("sidebar Bot Workspace", () => {
       await userEvent.click(screen.getByRole("button", { name: "Work", exact: true }));
       await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
       await expect.element(screen.getByText("Review bot", { exact: true })).not.toBeInTheDocument();
+
+      const workToggle = screen.getByRole("button", { name: "Work", exact: true }).element();
+      await swipeSidebar(workToggle, 60);
+      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
+      await expect
+        .element(screen.getByText(taggedTask.title, { exact: true }))
+        .not.toBeInTheDocument();
+
+      await swipeSidebar(workToggle, 130);
+      const task = screen.getByText(taggedTask.title, { exact: true });
+      await expect.element(task).toBeInTheDocument();
+      await expect.element(screen.getByText(work.title, { exact: true })).not.toBeInTheDocument();
+
+      await swipeSidebar(task.element(), -130);
+      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
+      await expect.element(task).not.toBeInTheDocument();
     },
   );
 });

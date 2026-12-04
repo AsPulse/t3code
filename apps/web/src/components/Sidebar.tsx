@@ -1,11 +1,13 @@
 import { classifyThread, partitionThreads } from "@t3tools/client-runtime/state/bot-workspace";
 import { SidebarBotBar, SidebarSecondaryBots } from "./sidebar/SidebarBotBar";
+import { SidebarSpaceSwipe } from "./sidebar/SidebarSpaceSwipe";
 import {
   unfolderedBotFilteredThreads,
   openBotWorkspaceSettings,
   setSidebarBotMode,
   useBotWorkspaceIndex,
   useSidebarBotMode,
+  type SidebarBotMode,
 } from "./sidebar/sidebarBots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -268,7 +270,7 @@ import {
   ComboboxTrigger,
   useComboboxFilter,
 } from "./ui/combobox";
-import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
+import { SidebarGroup, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
@@ -1166,7 +1168,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const botPartition = partitionThreads(botIndex, allThreads);
   const threads = botsMode ? botPartition.botTasks : botPartition.work;
   const setThreadTag = useOrchestrationCommand(threadEnvironment.setTag);
-  const changeBotMode = (next: "work" | "bots") => {
+  const changeBotMode = (next: SidebarBotMode) => {
     setSidebarBotMode(next);
     scrollSidebarToTop(sidebarContentRef.current);
   };
@@ -3158,7 +3160,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
-    <SidebarFolderDrop>
+    <SidebarFolderDrop spaceSwipe={hasBotWorkspace}>
       <SidebarChromeHeader isElectron={isElectron} />
       {hasBotWorkspace ? (
         <SidebarBotBar
@@ -3175,7 +3177,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           }
         />
       ) : null}
-      <SidebarContent
+      <SidebarSpaceSwipe
+        enabled={hasBotWorkspace}
+        mode={mode}
+        onModeChange={changeBotMode}
         ref={sidebarContentRef}
         className="min-h-full"
         fixedHeader={
@@ -3898,7 +3903,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             </DndContext>
           ) : null}
         </SidebarGroup>
-      </SidebarContent>
+      </SidebarSpaceSwipe>
       <SidebarChromeFooter />
     </SidebarFolderDrop>
   );
