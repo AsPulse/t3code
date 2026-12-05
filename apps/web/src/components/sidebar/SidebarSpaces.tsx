@@ -30,7 +30,7 @@ import {
   advanceSpaceSwipe,
   GAP_MS,
   SPACE_TRANSITION_MS,
-  spaceSwipeEasing,
+  SPACE_EASING,
   type SpaceSwipe,
 } from "./spaceSwipe";
 
@@ -48,11 +48,7 @@ export interface SidebarPaneProps {
 const panes = ["work", "bots"] as const;
 const trackTiming: CSSProperties & Record<`--${string}`, string> = {
   "--sidebar-space-duration": `${SPACE_TRANSITION_MS}ms`,
-  "--sidebar-space-easing": spaceSwipeEasing({
-    distance: 1,
-    velocity: 0,
-    duration: SPACE_TRANSITION_MS,
-  }),
+  "--sidebar-space-easing": SPACE_EASING,
 };
 
 function clearSwipeTransform(track: HTMLDivElement) {
@@ -118,12 +114,7 @@ export function SidebarSpaces({
       if (distance > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         // Without a layout read, Chromium can start the transition at the previous wheel position.
         track.getBoundingClientRect();
-        const easing = spaceSwipeEasing({
-          distance,
-          velocity: release.velocity,
-          duration: SPACE_TRANSITION_MS,
-        });
-        track.style.transition = `transform ${SPACE_TRANSITION_MS}ms ${easing}`;
+        track.style.transition = `transform ${SPACE_TRANSITION_MS}ms ${SPACE_EASING}`;
       }
       if (release.mode === mode) {
         clearSwipeTransform(track);

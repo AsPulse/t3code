@@ -38,6 +38,7 @@ import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { useBotWorkspaceIndex, useSidebarBotMode } from "./sidebar/sidebarBots";
+import { SPACE_EASING, SPACE_TRANSITION_MS } from "./sidebar/spaceSwipe";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
 
@@ -797,11 +798,8 @@ describe("sidebar Bot Workspace", () => {
           expect(useSidebarBotMode.getState().mode).not.toBe(modeBefore);
         }
         expect(track.style.transform).toBe("");
-        expect(track.style.transitionTimingFunction).toMatch(/^cubic-bezier\(0\.25, /);
-        if (crossing !== undefined) {
-          expect(track.style.transitionTimingFunction).not.toBe("cubic-bezier(0.25, 0, 0.25, 1)");
-        }
-        expect(track.style.transitionDuration).toBe("260ms");
+        expect(track.style.transitionTimingFunction).toBe(SPACE_EASING);
+        expect(track.style.transitionDuration).toBe(`${SPACE_TRANSITION_MS}ms`);
         const [animation] = track.getAnimations();
         if (
           !(animation instanceof CSSTransition) ||
@@ -809,7 +807,7 @@ describe("sidebar Bot Workspace", () => {
         ) {
           throw new Error("Sidebar track is missing its CSS transition.");
         }
-        expect(animation.effect.getTiming().duration).toBe(260);
+        expect(animation.effect.getTiming().duration).toBe(SPACE_TRANSITION_MS);
         expect(getComputedStyle(track).transitionTimingFunction).toBe(
           track.style.transitionTimingFunction,
         );
@@ -858,10 +856,8 @@ describe("sidebar Bot Workspace", () => {
 
       await userEvent.click(botsToggle);
       expect(track.style.transition).toBe("");
-      expect(getComputedStyle(track).transitionDuration).toBe("0.26s");
-      expect(getComputedStyle(track).transitionTimingFunction).toBe(
-        "cubic-bezier(0.25, 0, 0.25, 1)",
-      );
+      expect(getComputedStyle(track).transitionDuration).toBe(`${SPACE_TRANSITION_MS / 1000}s`);
+      expect(getComputedStyle(track).transitionTimingFunction).toBe(SPACE_EASING);
       await vi.waitFor(() => expect(position()).toBe(-320));
       expect(useSidebarBotMode.getState().mode).toBe("bots");
 
