@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { SidebarBotMode } from "./sidebarBots";
 import { advanceSpaceSwipe, type SpaceSwipe } from "./spaceSwipe";
 
 const width = 292;
@@ -51,57 +52,144 @@ const trackpad = [
   [1041, 2, 0],
   [1074, 1, 0],
 ] as const;
+const trackballWorkToBots = [
+  [0, 1],
+  [18, 3],
+  [51, 24],
+  [85, 36],
+  [118, 28],
+  [150, 21],
+  [183, 11],
+  [218, 6],
+  [253, 3],
+  [284, 1],
+  [317, 1],
+] as const;
+const trackpadBotsToWork = [
+  [0, -1],
+  [23, -1],
+  [56, -33],
+  [89, -57],
+  [123, -48],
+  [156, -25],
+  [189, -40],
+  [222, -35],
+  [256, -47],
+  [289, -25],
+  [323, -14],
+  [356, -14],
+  [389, -6],
+  [423, -3],
+  [459, -2],
+  [490, -1],
+  [523, -1],
+] as const;
 
 describe("space swipe", () => {
   it.each([
-    { mode: "work", direction: 1, destination: "bots" },
-    { mode: "bots", direction: -1, destination: "work" },
+    {
+      name: "the original trackball recording",
+      samples: trackball,
+      initialMode: "work",
+      reversal: 1,
+      release: { time: 182, offset: 37, mode: "bots" },
+      lastTime: 249,
+    },
+    {
+      name: "the original trackball recording reversed",
+      samples: trackball,
+      initialMode: "bots",
+      reversal: -1,
+      release: { time: 182, offset: -37, mode: "work" },
+      lastTime: 249,
+    },
+    {
+      name: "the original trackpad recording with a momentum tail",
+      samples: trackpad,
+      initialMode: "work",
+      reversal: 1,
+      release: { time: 341, offset: 292, mode: "bots" },
+      lastTime: 1074,
+    },
+    {
+      name: "the Work to Bots trackball recording",
+      samples: trackballWorkToBots,
+      initialMode: "work",
+      reversal: 1,
+      release: { time: 218, offset: 130, mode: "bots" },
+      lastTime: 317,
+    },
+    {
+      name: "the Bots to Work trackpad recording",
+      samples: trackpadBotsToWork,
+      initialMode: "bots",
+      reversal: 1,
+      release: { time: 323, offset: -292, mode: "work" },
+      lastTime: 523,
+    },
   ] as const)(
-    "switches from $mode after the trackball goes idle",
-    ({ mode, direction, destination }) => {
+    "switches once and ignores the remaining input for $name",
+    ({ samples, initialMode, reversal, release, lastTime }) => {
       let swipe: SpaceSwipe = { kind: "idle" };
-      for (const [time, deltaX, deltaY] of trackball) {
+      let mode: SidebarBotMode = initialMode;
+      const releases = [];
+      for (const [time, deltaX, deltaY = 0] of samples) {
         const update = advanceSpaceSwipe(
           swipe,
-          { time, deltaX: direction * deltaX, deltaY },
+          { time, deltaX: reversal * deltaX, deltaY },
           width,
           mode,
         );
-        expect(update.release).toBeNull();
         swipe = update.swipe;
+        if (update.release) {
+          releases.push(update.release);
+          mode = update.release.mode;
+        }
+        if (time >= release.time) expect(swipe.kind).toBe("released");
       }
-      expect(advanceSpaceSwipe(swipe, { time: 348 }, width, mode).release).toBeNull();
-      expect(advanceSpaceSwipe(swipe, { time: 349 }, width, mode).release).toEqual({
-        time: 349,
-        offset: direction * 39,
-        mode: destination,
-      });
+      expect(releases).toEqual([release]);
+      expect(advanceSpaceSwipe(swipe, { time: lastTime + 59 }, width, mode).swipe.kind).toBe(
+        "released",
+      );
+      expect(advanceSpaceSwipe(swipe, { time: lastTime + 60 }, width, mode).swipe.kind).toBe(
+        "idle",
+      );
+      const deltaX = mode === "work" ? 30 : -30;
+      expect(
+        advanceSpaceSwipe(swipe, { time: lastTime + 60, deltaX, deltaY: 0 }, width, mode).swipe,
+      ).toMatchObject({ kind: "tracking", offset: deltaX });
     },
   );
 
-  it("clamps trackpad travel and switches when the momentum tail starts", () => {
-    let swipe: SpaceSwipe = { kind: "idle" };
-    let mode: "work" | "bots" = "work";
-    let maxOffset = 0;
-    const releases = [];
-    for (const [time, deltaX, deltaY] of trackpad) {
-      const update = advanceSpaceSwipe(swipe, { time, deltaX, deltaY }, width, mode);
-      swipe = update.swipe;
-      if (swipe.kind === "tracking") maxOffset = Math.max(maxOffset, swipe.offset);
-      if (update.release) {
-        releases.push(update.release);
-        mode = update.release.mode;
+  it.each([
+    { peak: 12, slowdown: 3, release: null },
+    { peak: 28, slowdown: 2, release: { time: 32, offset: 30, mode: "bots" } },
+  ])(
+    "uses the travel after decelerating from $peak to $slowdown",
+    ({ peak, slowdown, release }) => {
+      const { swipe } = advanceSpaceSwipe(
+        { kind: "idle" },
+        { time: 0, deltaX: peak, deltaY: 0 },
+        width,
+        "work",
+      );
+      const update = advanceSpaceSwipe(
+        swipe,
+        { time: 32, deltaX: slowdown, deltaY: 0 },
+        width,
+        "work",
+      );
+      expect(update.release).toEqual(release);
+      if (release === null) {
+        expect(advanceSpaceSwipe(update.swipe, { time: 91 }, width, "work").release).toBeNull();
+        expect(advanceSpaceSwipe(update.swipe, { time: 92 }, width, "work").release).toEqual({
+          time: 92,
+          offset: peak + slowdown,
+          mode: "work",
+        });
       }
-      if (time > 341) expect(swipe.kind).toBe("released");
-    }
-    expect(maxOffset).toBe(292);
-    expect(releases).toEqual([{ time: 341, offset: 292, mode: "bots" }]);
-    expect(advanceSpaceSwipe(swipe, { time: 1173 }, width, mode).swipe.kind).toBe("released");
-    expect(advanceSpaceSwipe(swipe, { time: 1174 }, width, mode).swipe.kind).toBe("idle");
-    expect(
-      advanceSpaceSwipe(swipe, { time: 1174, deltaX: -30, deltaY: 0 }, width, mode).swipe,
-    ).toMatchObject({ kind: "tracking", offset: -30 });
-  });
+    },
+  );
 
   it.each([
     { deltaX: 10, offset: 10 },
@@ -113,8 +201,8 @@ describe("space swipe", () => {
       width,
       "work",
     );
-    expect(advanceSpaceSwipe(swipe, { time: 100 }, width, "work").release).toEqual({
-      time: 100,
+    expect(advanceSpaceSwipe(swipe, { time: 60 }, width, "work").release).toEqual({
+      time: 60,
       offset,
       mode: "work",
     });
@@ -138,6 +226,6 @@ describe("space swipe", () => {
     const swipe = advanceSpaceSwipe(ignored, { time: 32, deltaX: 130, deltaY: 0 }, width, "work");
     expect(swipe.swipe.kind).toBe("ignored");
     expect(swipe.release).toBeNull();
-    expect(advanceSpaceSwipe(swipe.swipe, { time: 132 }, width, "work").swipe.kind).toBe("idle");
+    expect(advanceSpaceSwipe(swipe.swipe, { time: 92 }, width, "work").swipe.kind).toBe("idle");
   });
 });

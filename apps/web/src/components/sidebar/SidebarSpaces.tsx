@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, type ComponentType } from "react";
 
 import { isElectron } from "../../env";
 import { useSidebarProjectGroups } from "../../hooks/useSidebarProjectGroups";
-import { observeResize } from "../../lib/observeResize";
+import { cn } from "../../lib/utils";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useQuietThreadShells } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -41,15 +41,9 @@ export interface SidebarPaneProps {
 
 const panes = ["work", "bots"] as const;
 
-function scrollToPane(viewport: HTMLDivElement, mode: SidebarBotMode, behavior?: ScrollBehavior) {
-  const left = mode === "bots" ? viewport.clientWidth : 0;
-  if (Math.abs(viewport.scrollLeft - left) < 1) return;
-  viewport.scrollTo({
-    left,
-    behavior:
-      behavior ??
-      (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"),
-  });
+function clearTracking(track: HTMLDivElement) {
+  track.style.transform = "";
+  track.style.transition = "";
 }
 
 export function SidebarSpaces({
@@ -68,34 +62,30 @@ export function SidebarSpaces({
   const mode = useSidebarBotMode((state) => state.mode);
   const hasBotWorkspace = botIndex.workspaces.length > 0;
   const viewportRef = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pane offset depends on layout and must match before paint
+  const trackRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<SpaceSwipe>({ kind: "idle" });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the inline transform must survive until the destination class commits
   useLayoutEffect(() => {
-    const viewport = hasBotWorkspace ? viewportRef.current : null;
-    if (viewport === null) return;
-    const align = () => scrollToPane(viewport, useSidebarBotMode.getState().mode, "instant");
-    align();
-    return observeResize(viewport, align);
-  }, [hasBotWorkspace]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sidebar commands can change the mode independently of the scrollport
-  useLayoutEffect(() => {
-    const viewport = hasBotWorkspace ? viewportRef.current : null;
-    if (viewport !== null) scrollToPane(viewport, mode);
-  }, [hasBotWorkspace, mode]);
+    const track = trackRef.current;
+    const swipe = swipeRef.current;
+    if (track !== null && (swipe.kind !== "tracking" || swipe.mode !== mode)) {
+      clearTracking(track);
+    }
+  }, [mode]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- horizontal wheel input needs a non-passive listener to prevent native navigation
   useLayoutEffect(() => {
     const viewport = hasBotWorkspace ? viewportRef.current : null;
-    if (viewport === null) return;
-    let swipe: SpaceSwipe = { kind: "idle" };
+    const track = trackRef.current;
+    if (viewport === null || track === null) return;
     let timer: number | undefined;
 
     const updateSwipe = (input: Parameters<typeof advanceSpaceSwipe>[1], width: number) => {
       const mode = useSidebarBotMode.getState().mode;
-      const update = advanceSpaceSwipe(swipe, input, width, mode);
-      swipe = update.swipe;
+      const update = advanceSpaceSwipe(swipeRef.current, input, width, mode);
+      swipeRef.current = update.swipe;
       if (update.release === null) return;
-      if (update.release.mode === mode) scrollToPane(viewport, mode);
+      if (update.release.mode === mode) clearTracking(track);
       else setSidebarBotMode(update.release.mode);
     };
 
@@ -111,9 +101,12 @@ export function SidebarSpaces({
             ? width
             : 1;
       updateSwipe({ time, deltaX: event.deltaX * unit, deltaY: event.deltaY * unit }, width);
+      const swipe = swipeRef.current;
       if (swipe.kind === "tracking" || swipe.kind === "released") event.preventDefault();
       if (swipe.kind === "tracking") {
-        viewport.scrollLeft = (swipe.mode === "bots" ? width : 0) + swipe.offset;
+        const left = (swipe.mode === "bots" ? width : 0) + swipe.offset;
+        track.style.transition = "none";
+        track.style.transform = `translateX(${-left}px)`;
       }
       window.clearTimeout(timer);
       timer = window.setTimeout(
@@ -126,6 +119,7 @@ export function SidebarSpaces({
     return () => {
       viewport.removeEventListener("wheel", onWheel);
       window.clearTimeout(timer);
+      swipeRef.current = { kind: "idle" };
     };
   }, [hasBotWorkspace]);
 
@@ -161,23 +155,32 @@ export function SidebarSpaces({
           <div
             ref={viewportRef}
             data-sidebar-spaces=""
-            className="flex min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-hidden overscroll-x-contain"
+            className="flex min-h-0 min-w-0 flex-1 overflow-hidden overscroll-x-contain"
           >
-            {panes.map((pane) => (
-              <div
-                key={pane}
-                data-sidebar-pane={pane}
-                inert={pane !== mode}
-                className="flex w-full min-w-0 shrink-0 flex-col"
-              >
-                <Pane
-                  {...paneProps}
-                  pane={pane}
-                  active={pane === mode}
-                  threads={pane === "work" ? botPartition.work : botPartition.botTasks}
-                />
-              </div>
-            ))}
+            <div
+              ref={trackRef}
+              data-sidebar-spaces-track=""
+              className={cn(
+                "flex w-[200%] shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                mode === "bots" ? "transform-[translateX(-50%)]" : "transform-[translateX(0)]",
+              )}
+            >
+              {panes.map((pane) => (
+                <div
+                  key={pane}
+                  data-sidebar-pane={pane}
+                  inert={pane !== mode}
+                  className="flex w-1/2 min-w-0 shrink-0 flex-col"
+                >
+                  <Pane
+                    {...paneProps}
+                    pane={pane}
+                    active={pane === mode}
+                    threads={pane === "work" ? botPartition.work : botPartition.botTasks}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </>
       ) : (
