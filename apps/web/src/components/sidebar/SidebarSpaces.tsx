@@ -52,10 +52,10 @@ const panes = ["work", "bots"] as const;
 const SCROLL_INPUT_TIMEOUT_MS = 50;
 
 type BufferedWheel = { event: WheelEvent; width: number; receivedAt: number };
-type ScrollInputQuery = {
+type PendingScrollInput = {
+  preview: SpaceSwipe;
   wheels: BufferedWheel[];
   timeout: number;
-  kind: ScrollInputKind | undefined;
 };
 
 export function SidebarSpaces({
@@ -83,7 +83,7 @@ export function SidebarSpaces({
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const getScrollInputKind = window.desktopBridge?.getScrollInputKind;
     let state = createSpaceSwipe(useSidebarBotMode.getState().mode === "bots" ? 1 : 0);
-    let pending: { preview: SpaceSwipe; queries: ScrollInputQuery[] } | undefined;
+    let pending: PendingScrollInput | undefined;
     let timer: number | undefined;
     let frame: number | undefined;
 
@@ -132,28 +132,15 @@ export function SidebarSpaces({
       update(next);
     };
 
-    const completeQuery = (query: ScrollInputQuery, kind: ScrollInputKind) => {
-      if (!pending?.queries.includes(query) || query.kind !== undefined) return;
-      query.kind = kind;
+    const completeQuery = (query: PendingScrollInput, kind: ScrollInputKind) => {
+      if (pending !== query) return;
+      pending = undefined;
       window.clearTimeout(query.timeout);
-      // IPC replies may arrive out of order when a new gesture begins before the first reply.
-      while (true) {
-        const first = pending.queries[0];
-        if (first?.kind === undefined) break;
-        pending.queries.shift();
-        let classification = first.kind;
-        for (const wheel of first.wheels) {
-          const { event, width, receivedAt } = wheel;
-          const next = advanceSpaceSwipe(state, event, width, receivedAt, classification);
-          applyWheel(next.state, performance.now() - receivedAt);
-          classification = null;
-        }
-      }
-      if (pending.queries.length === 0) {
-        pending = undefined;
-      } else {
-        window.clearTimeout(timer);
-        timer = undefined;
+      let classification = kind;
+      for (const { event, width, receivedAt } of query.wheels) {
+        const next = advanceSpaceSwipe(state, event, width, receivedAt, classification);
+        applyWheel(next.state, performance.now() - receivedAt);
+        classification = null;
       }
     };
 
@@ -162,19 +149,15 @@ export function SidebarSpaces({
       const width = viewport.clientWidth;
       if (width === 0) return;
       const receivedAt = performance.now();
-      if (
-        getScrollInputKind &&
-        startsPreciseSpaceSwipe(pending?.preview.gesture ?? state.gesture, event)
-      ) {
+      if (!pending && getScrollInputKind && startsPreciseSpaceSwipe(state.gesture, event)) {
         window.clearTimeout(timer);
         timer = undefined;
-        const query: ScrollInputQuery = {
+        const query: PendingScrollInput = {
+          preview: state,
           wheels: [],
           timeout: window.setTimeout(() => completeQuery(query, null), SCROLL_INPUT_TIMEOUT_MS),
-          kind: undefined,
         };
-        pending = pending ?? { preview: state, queries: [] };
-        pending.queries.push(query);
+        pending = query;
         const classify = async () => getScrollInputKind();
         void classify().then(
           (kind) => completeQuery(query, kind),
@@ -188,19 +171,18 @@ export function SidebarSpaces({
         width,
         receivedAt,
       );
+      // Default scrolling must be cancelled during dispatch, before IPC can answer.
       if (handled) event.preventDefault();
-      const query = pending?.queries.at(-1);
-      if (pending && query) {
-        // Default scrolling must be cancelled during dispatch, before IPC can answer.
+      if (pending) {
         pending.preview = next;
-        query.wheels.push({ event, width, receivedAt });
+        pending.wheels.push({ event, width, receivedAt });
       } else {
         applyWheel(next);
       }
     };
 
-    const cancelQueries = () => {
-      for (const query of pending?.queries ?? []) window.clearTimeout(query.timeout);
+    const cancelQuery = () => {
+      window.clearTimeout(pending?.timeout);
       pending = undefined;
     };
     const onMotionPreferenceChange = () => {
@@ -211,7 +193,7 @@ export function SidebarSpaces({
       const page = mode === "bots" ? 1 : 0;
       if (page === state.page) return;
       // A manual selection supersedes wheel events that arrived before it.
-      cancelQueries();
+      cancelQuery();
       update(switchSpacePage(state, page, performance.now()));
     });
 
@@ -222,7 +204,7 @@ export function SidebarSpaces({
       viewport.removeEventListener("wheel", onWheel);
       reducedMotion.removeEventListener("change", onMotionPreferenceChange);
       window.clearTimeout(timer);
-      cancelQueries();
+      cancelQuery();
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
   }, [hasBotWorkspace]);

@@ -791,37 +791,34 @@ describe("sidebar Bot Workspace", () => {
         await advance(1);
         expect(position()).toBe(-296);
         expect(useSidebarBotMode.getState().mode).toBe("bots");
-        await act(() => lateClassification.resolve("phaseless"));
-        expect(position()).toBe(-296);
         await advance(26);
         expect(useSidebarBotMode.getState().mode).toBe("work");
         expect(position()).toBe(0);
         expect(getScrollInputKind).toHaveBeenCalledTimes(2);
 
-        const first = Promise.withResolvers<ScrollInputKind>();
-        const second = Promise.withResolvers<ScrollInputKind>();
-        getScrollInputKind.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-        const activations: string[] = [];
-        stack.defer(useSidebarBotMode.subscribe(({ mode }) => activations.push(mode)));
+        const nextClassification = Promise.withResolvers<ScrollInputKind>();
+        getScrollInputKind.mockReturnValueOnce(nextClassification.promise);
         await advance(124);
         for (const [index, delta] of [20, 16, 12, 8, -24].entries()) {
           await act(() => expect(wheel(500 + index * 4, delta)).toBe(false));
           await advance(4);
         }
-        await act(() => second.resolve("phaseless"));
-        expect(activations).toEqual([]);
-        await act(() => first.resolve("phased"));
-        expect(activations).toEqual(["bots", "work"]);
-        expect(getScrollInputKind).toHaveBeenCalledTimes(4);
+        expect(getScrollInputKind).toHaveBeenCalledTimes(3);
+        await act(() => lateClassification.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+        await act(() => nextClassification.resolve("phased"));
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-308);
 
         const afterToggle = Promise.withResolvers<ScrollInputKind>();
         getScrollInputKind.mockReturnValueOnce(afterToggle.promise);
         await advance(300);
-        await act(() => expect(wheel(820, -20)).toBe(false));
-        await clickToggle(botsToggle);
+        await act(() => expect(wheel(820, 20)).toBe(false));
+        await clickToggle(workToggle);
         await act(() => afterToggle.resolve("phaseless"));
-        expect(useSidebarBotMode.getState().mode).toBe("bots");
-        expect(getScrollInputKind).toHaveBeenCalledTimes(5);
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(getScrollInputKind).toHaveBeenCalledTimes(4);
         return;
       }
 
