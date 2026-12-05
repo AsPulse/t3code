@@ -805,14 +805,17 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarContent({
   className,
   fixedHeader,
+  chainHorizontalScroll,
   ...props
 }: React.ComponentProps<"div"> & {
   fixedHeader?: React.ReactNode;
+  chainHorizontalScroll?: boolean;
 }) {
   return (
     <>
       {fixedHeader ? <div className="w-full shrink-0">{fixedHeader}</div> : null}
       <ScrollArea
+        {...(chainHorizontalScroll ? { chainHorizontalScroll } : {})}
         hideScrollbars
         scrollFade
         scrollFadePadding={false}
