@@ -5706,5 +5706,8 @@
   "99451a5d2d40440f": "Zurückgezogen von {by}.",
   "3ee30a50b70fffab": "Zurückgezogen von {by}: {reason}",
   "201490988858b511": "zurückgezogen von {by}",
-  "46d614fa7b4bf1e5": "Workflow-Ausführungen"
+  "46d614fa7b4bf1e5": "Workflow-Ausführungen",
+  "cc5f9cf3b387f2d5": "Kontext wird aktualisiert…",
+  "19c8ee68aece6b3c": "Kontextaktualisierung fehlgeschlagen",
+  "bc7fbd14e684173f": "Kontext aktualisiert"
 }
