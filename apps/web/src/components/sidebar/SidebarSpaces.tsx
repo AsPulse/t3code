@@ -3,7 +3,7 @@ import {
   type BotWorkspaceIndex,
 } from "@t3tools/client-runtime/state/bot-workspace";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef, ScrollInputKind } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, type ComponentType } from "react";
 
@@ -32,6 +32,7 @@ import {
   finishSpaceSpring,
   releaseSpaceSwipe,
   spaceSwipeReleaseDelay,
+  startsPreciseSpaceSwipe,
   switchSpacePage,
   type SpaceSwipe,
 } from "./spaceSwipe";
@@ -48,6 +49,14 @@ export interface SidebarPaneProps {
 }
 
 const panes = ["work", "bots"] as const;
+const SCROLL_INPUT_TIMEOUT_MS = 50;
+
+type BufferedWheel = { event: WheelEvent; width: number; receivedAt: number };
+type ScrollInputQuery = {
+  wheels: BufferedWheel[];
+  timeout: number;
+  kind: ScrollInputKind | undefined;
+};
 
 export function SidebarSpaces({
   routeReveal,
@@ -72,7 +81,9 @@ export function SidebarSpaces({
     const track = trackRef.current;
     if (!hasBotWorkspace || viewport === null || track === null) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const getScrollInputKind = window.desktopBridge?.getScrollInputKind;
     let state = createSpaceSwipe(useSidebarBotMode.getState().mode === "bots" ? 1 : 0);
+    let pending: { preview: SpaceSwipe; queries: ScrollInputQuery[] } | undefined;
     let timer: number | undefined;
     let frame: number | undefined;
 
@@ -103,33 +114,105 @@ export function SidebarSpaces({
       }
     };
 
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey) return;
-      const width = viewport.clientWidth;
-      if (width === 0) return;
-      const { state: next, handled } = advanceSpaceSwipe(state, event, width, performance.now());
-      if (handled) event.preventDefault();
+    const applyWheel = (next: SpaceSwipe, bufferedFor = 0) => {
       if (next.gesture !== state.gesture) {
         window.clearTimeout(timer);
         const delay = spaceSwipeReleaseDelay(next.gesture);
         timer =
           delay === null
             ? undefined
-            : window.setTimeout(() => {
-                timer = undefined;
-                update(releaseSpaceSwipe(state, viewport.clientWidth, performance.now()));
-              }, delay);
+            : window.setTimeout(
+                () => {
+                  timer = undefined;
+                  update(releaseSpaceSwipe(state, viewport.clientWidth, performance.now()));
+                },
+                Math.max(0, delay - bufferedFor),
+              );
       }
       update(next);
     };
 
+    const completeQuery = (query: ScrollInputQuery, kind: ScrollInputKind) => {
+      if (!pending?.queries.includes(query) || query.kind !== undefined) return;
+      query.kind = kind;
+      window.clearTimeout(query.timeout);
+      // IPC replies may arrive out of order when a new gesture begins before the first reply.
+      while (true) {
+        const first = pending.queries[0];
+        if (first?.kind === undefined) break;
+        pending.queries.shift();
+        let classification = first.kind;
+        for (const wheel of first.wheels) {
+          const { event, width, receivedAt } = wheel;
+          const next = advanceSpaceSwipe(state, event, width, receivedAt, classification);
+          applyWheel(next.state, performance.now() - receivedAt);
+          classification = null;
+        }
+      }
+      if (pending.queries.length === 0) {
+        pending = undefined;
+      } else {
+        window.clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      const width = viewport.clientWidth;
+      if (width === 0) return;
+      const receivedAt = performance.now();
+      if (
+        getScrollInputKind &&
+        startsPreciseSpaceSwipe(pending?.preview.gesture ?? state.gesture, event)
+      ) {
+        window.clearTimeout(timer);
+        timer = undefined;
+        const query: ScrollInputQuery = {
+          wheels: [],
+          timeout: window.setTimeout(() => completeQuery(query, null), SCROLL_INPUT_TIMEOUT_MS),
+          kind: undefined,
+        };
+        pending = pending ?? { preview: state, queries: [] };
+        pending.queries.push(query);
+        const classify = async () => getScrollInputKind();
+        void classify().then(
+          (kind) => completeQuery(query, kind),
+          () => completeQuery(query, null),
+        );
+      }
+
+      const { state: next, handled } = advanceSpaceSwipe(
+        pending?.preview ?? state,
+        event,
+        width,
+        receivedAt,
+      );
+      if (handled) event.preventDefault();
+      const query = pending?.queries.at(-1);
+      if (pending && query) {
+        // Default scrolling must be cancelled during dispatch, before IPC can answer.
+        pending.preview = next;
+        query.wheels.push({ event, width, receivedAt });
+      } else {
+        applyWheel(next);
+      }
+    };
+
+    const cancelQueries = () => {
+      for (const query of pending?.queries ?? []) window.clearTimeout(query.timeout);
+      pending = undefined;
+    };
     const onMotionPreferenceChange = () => {
       if (reducedMotion.matches && state.motion.kind === "settling")
         update(finishSpaceSpring(state));
     };
     const unsubscribe = useSidebarBotMode.subscribe(({ mode }) => {
       const page = mode === "bots" ? 1 : 0;
-      if (page !== state.page) update(switchSpacePage(state, page, performance.now()));
+      if (page === state.page) return;
+      // A manual selection supersedes wheel events that arrived before it.
+      cancelQueries();
+      update(switchSpacePage(state, page, performance.now()));
     });
 
     viewport.addEventListener("wheel", onWheel, { passive: false });
@@ -139,6 +222,7 @@ export function SidebarSpaces({
       viewport.removeEventListener("wheel", onWheel);
       reducedMotion.removeEventListener("change", onMotionPreferenceChange);
       window.clearTimeout(timer);
+      cancelQueries();
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
   }, [hasBotWorkspace]);
