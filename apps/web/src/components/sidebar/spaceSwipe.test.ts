@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { SidebarBotMode } from "./sidebarBots";
-import { advanceSpaceSwipe, type SpaceSwipe } from "./spaceSwipe";
+import { advanceSpaceSwipe, spaceSwipeEasing, type SpaceSwipe } from "./spaceSwipe";
 
 const width = 292;
 const trackball = [
@@ -84,6 +84,34 @@ const trackpadBotsToWork = [
   [490, -1],
   [523, -1],
 ] as const;
+const latestTrackballWorkToBots = [
+  [0, 1],
+  [34, 11],
+  [67, 14],
+  [101, 13],
+  [134, 4],
+  [167, 2],
+  [201, 1],
+  [235, 1],
+] as const;
+const latestTrackpadBotsToWork = [
+  [0, -1],
+  [33, -9],
+  [66, -34],
+  [99, -63],
+  [133, -41],
+  [166, -24],
+  [199, -37],
+  [233, -36],
+  [266, -27],
+  [299, -19],
+  [332, -6],
+  [342, -13],
+  [366, -3],
+  [399, -3],
+  [433, -1],
+  [466, -1],
+] as const;
 
 describe("space swipe", () => {
   it.each([
@@ -92,7 +120,7 @@ describe("space swipe", () => {
       samples: trackball,
       initialMode: "work",
       reversal: 1,
-      release: { time: 182, offset: 37, mode: "bots" },
+      release: { time: 148, offset: 34, mode: "bots", velocity: 11 / 66 },
       lastTime: 249,
     },
     {
@@ -100,7 +128,7 @@ describe("space swipe", () => {
       samples: trackball,
       initialMode: "bots",
       reversal: -1,
-      release: { time: 182, offset: -37, mode: "work" },
+      release: { time: 148, offset: -34, mode: "work", velocity: 11 / 66 },
       lastTime: 249,
     },
     {
@@ -108,7 +136,7 @@ describe("space swipe", () => {
       samples: trackpad,
       initialMode: "work",
       reversal: 1,
-      release: { time: 341, offset: 292, mode: "bots" },
+      release: { time: 76, offset: 43, mode: "bots", velocity: 42 / 76 },
       lastTime: 1074,
     },
     {
@@ -116,7 +144,7 @@ describe("space swipe", () => {
       samples: trackballWorkToBots,
       initialMode: "work",
       reversal: 1,
-      release: { time: 218, offset: 130, mode: "bots" },
+      release: { time: 85, offset: 64, mode: "bots", velocity: 60 / 67 },
       lastTime: 317,
     },
     {
@@ -124,8 +152,24 @@ describe("space swipe", () => {
       samples: trackpadBotsToWork,
       initialMode: "bots",
       reversal: 1,
-      release: { time: 323, offset: -292, mode: "work" },
+      release: { time: 56, offset: -35, mode: "work", velocity: 34 / 56 },
       lastTime: 523,
+    },
+    {
+      name: "the latest Work to Bots trackball recording",
+      samples: latestTrackballWorkToBots,
+      initialMode: "work",
+      reversal: 1,
+      release: { time: 101, offset: 39, mode: "bots", velocity: 27 / 67 },
+      lastTime: 235,
+    },
+    {
+      name: "the latest Bots to Work trackpad recording",
+      samples: latestTrackpadBotsToWork,
+      initialMode: "bots",
+      reversal: 1,
+      release: { time: 66, offset: -44, mode: "work", velocity: 43 / 66 },
+      lastTime: 466,
     },
   ] as const)(
     "switches once and ignores the remaining input for $name",
@@ -154,40 +198,65 @@ describe("space swipe", () => {
       expect(advanceSpaceSwipe(swipe, { time: lastTime + 60 }, width, mode).swipe.kind).toBe(
         "idle",
       );
-      const deltaX = mode === "work" ? 30 : -30;
+      const deltaX = mode === "work" ? 10 : -10;
       expect(
         advanceSpaceSwipe(swipe, { time: lastTime + 60, deltaX, deltaY: 0 }, width, mode).swipe,
       ).toMatchObject({ kind: "tracking", offset: deltaX });
     },
   );
 
-  it.each([
-    { peak: 12, slowdown: 3, release: null },
-    { peak: 28, slowdown: 2, release: { time: 32, offset: 30, mode: "bots" } },
-  ])(
-    "uses the travel after decelerating from $peak to $slowdown",
-    ({ peak, slowdown, release }) => {
-      const { swipe } = advanceSpaceSwipe(
-        { kind: "idle" },
-        { time: 0, deltaX: peak, deltaY: 0 },
-        width,
-        "work",
-      );
+  it("returns to Work 60 ms after subthreshold travel stops", () => {
+    const { swipe } = advanceSpaceSwipe(
+      { kind: "idle" },
+      { time: 0, deltaX: 12, deltaY: 0 },
+      width,
+      "work",
+    );
+    const update = advanceSpaceSwipe(swipe, { time: 32, deltaX: 3, deltaY: 0 }, width, "work");
+    expect(update.release).toBeNull();
+    expect(advanceSpaceSwipe(update.swipe, { time: 91 }, width, "work").release).toBeNull();
+    expect(advanceSpaceSwipe(update.swipe, { time: 92 }, width, "work").release).toEqual({
+      time: 92,
+      offset: 15,
+      mode: "work",
+      velocity: 0,
+    });
+  });
+
+  it("returns to Work when a subthreshold momentum tail begins", () => {
+    let swipe: SpaceSwipe = { kind: "idle" };
+    for (const [index, deltaX] of [8, 5, 4, 3, 2.4].entries()) {
       const update = advanceSpaceSwipe(
         swipe,
-        { time: 32, deltaX: slowdown, deltaY: 0 },
+        { time: index * 16, deltaX, deltaY: 0 },
         width,
         "work",
       );
-      expect(update.release).toEqual(release);
-      if (release === null) {
-        expect(advanceSpaceSwipe(update.swipe, { time: 91 }, width, "work").release).toBeNull();
-        expect(advanceSpaceSwipe(update.swipe, { time: 92 }, width, "work").release).toEqual({
-          time: 92,
-          offset: peak + slowdown,
-          mode: "work",
-        });
+      expect(update.release).toBeNull();
+      swipe = update.swipe;
+    }
+    const update = advanceSpaceSwipe(swipe, { time: 80, deltaX: 1.8, deltaY: 0 }, width, "work");
+    expect(update.swipe.kind).toBe("released");
+    expect(update.release).toEqual({ time: 80, offset: 22.4, mode: "work", velocity: 0 });
+  });
+
+  it.each([
+    { sharedTime: 0, velocity: 0 },
+    { sharedTime: 16, velocity: 24 / 16 },
+  ])(
+    "estimates velocity for wheel events sharing timestamp $sharedTime",
+    ({ sharedTime, velocity }) => {
+      let swipe: SpaceSwipe = { kind: "idle" };
+      for (const time of [0, sharedTime]) {
+        swipe = advanceSpaceSwipe(swipe, { time, deltaX: 8, deltaY: 0 }, width, "work").swipe;
       }
+      const input = { time: sharedTime, deltaX: 16, deltaY: 0 };
+      expect(advanceSpaceSwipe(swipe, input, width, "work").release).toEqual({
+        time: sharedTime,
+        offset: 32,
+        mode: "bots",
+        velocity,
+      });
     },
   );
 
@@ -205,6 +274,7 @@ describe("space swipe", () => {
       time: 60,
       offset,
       mode: "work",
+      velocity: 0,
     });
   });
 
@@ -228,4 +298,28 @@ describe("space swipe", () => {
     expect(swipe.release).toBeNull();
     expect(advanceSpaceSwipe(swipe.swipe, { time: 92 }, width, "work").swipe.kind).toBe("idle");
   });
+});
+
+describe("space swipe easing", () => {
+  it.each([
+    { distance: 250, velocity: 0.4, expectedSpeed: 0.4 },
+    { distance: 250, velocity: 3, expectedSpeed: 3 },
+    { distance: 248, velocity: 5, expectedSpeed: (4 * 248) / 260 },
+  ])(
+    "starts at $expectedSpeed px/ms for input at $velocity px/ms",
+    ({ distance, velocity, expectedSpeed }) => {
+      const duration = 260;
+      const easing = spaceSwipeEasing({ distance, velocity, duration });
+      const [x1, y1, x2, y2] = easing.slice("cubic-bezier(".length, -1).split(",").map(Number);
+      if (x1 === undefined || y1 === undefined || x2 === undefined || y2 === undefined) {
+        throw new Error(`Invalid cubic Bézier: ${easing}`);
+      }
+      const t = 0.000001;
+      const coordinate = (p1: number, p2: number) =>
+        3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3;
+      const elapsed = coordinate(x1, x2) * duration;
+      const travelled = coordinate(y1, y2) * distance;
+      expect(travelled / elapsed).toBeCloseTo(expectedSpeed, 4);
+    },
+  );
 });

@@ -730,11 +730,24 @@ describe("sidebar Bot Workspace", () => {
 
       const workToggle = screen.getByRole("button", { name: "Work", exact: true });
       const botsToggle = screen.getByRole("button", { name: "Bots", exact: true });
+      const wheel = (target: Element, deltaX: number, deltaY = 0, time?: number) => {
+        const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, cancelable: true });
+        if (time !== undefined) Object.defineProperty(event, "timeStamp", { value: time });
+        return target.dispatchEvent(event);
+      };
       if (reducedMotion) {
         await expect.element(workPane).toHaveAttribute("inert");
         expect(getComputedStyle(track).transitionProperty).toBe("none");
         await userEvent.click(workToggle);
         expect(position()).toBe(0);
+        expect(track.getAnimations()).toHaveLength(0);
+
+        using _timers = fakeTimers();
+        await act(() => expect(wheel(workElement, 40)).toBe(false));
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-320);
+        expect(track.style.transform).toBe("");
+        expect(track.style.transition).toBe("");
         expect(track.getAnimations()).toHaveLength(0);
         return;
       }
@@ -748,24 +761,22 @@ describe("sidebar Bot Workspace", () => {
       if (viewport === null) throw new Error("Work thread list viewport is missing.");
       expect(getComputedStyle(viewport).overscrollBehaviorX).toBe("auto");
 
-      const wheel = (target: Element, deltaX: number, deltaY = 0) =>
-        target.dispatchEvent(
-          new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, cancelable: true }),
-        );
+      let gestureTime = 0;
       const swipe = async (
         target: Element,
         deltas: number[],
         offset: number,
-        releaseDelta?: number,
+        crossing?: { delta: number; offset: number },
       ) => {
         using _timers = fakeTimers();
+        gestureTime += 1000;
         const modeBefore = useSidebarBotMode.getState().mode;
         const rendersBefore = vi.mocked(useBotWorkspaceIndex).mock.calls.length;
         let dispatched = true;
         await act(() => {
-          for (const delta of deltas) {
+          for (const [index, delta] of deltas.entries()) {
             vi.advanceTimersByTime(16);
-            dispatched = wheel(target, delta);
+            dispatched = wheel(target, delta, 0, gestureTime + 16 * index);
           }
         });
         expect(track.style.transform).toBe(`translateX(${offset}px)`);
@@ -774,16 +785,23 @@ describe("sidebar Bot Workspace", () => {
         expect(useSidebarBotMode.getState().mode).toBe(modeBefore);
         expect(vi.mocked(useBotWorkspaceIndex)).toHaveBeenCalledTimes(rendersBefore);
         expect(position()).toBe(offset);
-        if (releaseDelta === undefined) {
+        if (crossing === undefined) {
           await act(() => vi.advanceTimersByTime(59));
           expect(position()).toBe(offset);
           expect(useSidebarBotMode.getState().mode).toBe(modeBefore);
           await act(() => vi.advanceTimersByTime(1));
         } else {
-          await act(() => expect(wheel(target, releaseDelta)).toBe(false));
+          await act(() =>
+            expect(wheel(target, crossing.delta, 0, gestureTime + 16 * deltas.length)).toBe(false),
+          );
+          expect(useSidebarBotMode.getState().mode).not.toBe(modeBefore);
         }
         expect(track.style.transform).toBe("");
-        expect(track.style.transition).toBe("");
+        expect(track.style.transitionTimingFunction).toMatch(/^cubic-bezier\(0\.25, /);
+        if (crossing !== undefined) {
+          expect(track.style.transitionTimingFunction).not.toBe("cubic-bezier(0.25, 0, 0.25, 1)");
+        }
+        expect(track.style.transitionDuration).toBe("260ms");
         const [animation] = track.getAnimations();
         if (
           !(animation instanceof CSSTransition) ||
@@ -791,11 +809,15 @@ describe("sidebar Bot Workspace", () => {
         ) {
           throw new Error("Sidebar track is missing its CSS transition.");
         }
-        expect(animation.effect.getTiming().duration).toBe(200);
+        expect(animation.effect.getTiming().duration).toBe(260);
+        expect(getComputedStyle(track).transitionTimingFunction).toBe(
+          track.style.transitionTimingFunction,
+        );
         const from = animation.effect.getKeyframes()[0]?.transform;
         if (typeof from !== "string")
           throw new Error("Sidebar transition has no starting transform.");
-        expect(new DOMMatrix(from).m41).toBe(offset);
+        expect(new DOMMatrix(from).m41).toBe(crossing?.offset ?? offset);
+        return animation;
       };
 
       {
@@ -807,23 +829,39 @@ describe("sidebar Bot Workspace", () => {
       }
 
       await swipe(viewport, [4, 4, 8], -16);
-      await vi.waitFor(() => expect(position()).toBe(0));
+      await vi.waitFor(() => expect(track.style.transition).toBe(""));
+      expect(position()).toBe(0);
       expect(useSidebarBotMode.getState().mode).toBe("work");
 
-      await swipe(viewport, [8, 16, 16], -40, 4);
+      await swipe(viewport, [8, 16], -24, { delta: 16, offset: -40 });
       expect(useSidebarBotMode.getState().mode).toBe("bots");
       secondaryBot.focus();
       expect(document.activeElement).toBe(secondaryBot);
-      await vi.waitFor(() => expect(position()).toBe(-320));
+      await vi.waitFor(() => expect(track.style.transition).toBe(""));
+      expect(position()).toBe(-320);
       expect(track.classList.contains("transform-[translateX(-50%)]")).toBe(true);
       await expect.element(workPane).toHaveAttribute("inert");
       await expect.element(botsPane).not.toHaveAttribute("inert");
 
-      await swipe(botsElement, [-8, -15, -16], -281);
+      const animation = await swipe(botsElement, [-8, -15], -297, { delta: -16, offset: -281 });
       expect(useSidebarBotMode.getState().mode).toBe("work");
-      await vi.waitFor(() => expect(position()).toBe(0));
+      animation.pause();
+      await session.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      await vi.waitFor(() => expect(track.style.transition).toBe(""));
+      expect(position()).toBe(0);
+      expect(track.getAnimations()).toHaveLength(0);
+      await session.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+      });
 
       await userEvent.click(botsToggle);
+      expect(track.style.transition).toBe("");
+      expect(getComputedStyle(track).transitionDuration).toBe("0.26s");
+      expect(getComputedStyle(track).transitionTimingFunction).toBe(
+        "cubic-bezier(0.25, 0, 0.25, 1)",
+      );
       await vi.waitFor(() => expect(position()).toBe(-320));
       expect(useSidebarBotMode.getState().mode).toBe("bots");
 
@@ -836,6 +874,13 @@ describe("sidebar Bot Workspace", () => {
       await userEvent.click(workToggle);
       await vi.waitFor(() => expect(position()).toBe(0));
       expect(useSidebarBotMode.getState().mode).toBe("work");
+
+      using _timers = fakeTimers();
+      await act(() => expect(wheel(viewport, 240, 0, gestureTime + 1000)).toBe(false));
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      expect(position()).toBe(-240);
+      expect(track.getAnimations()).toHaveLength(0);
+      expect(track.style.transition).toBe("");
     },
   );
 });

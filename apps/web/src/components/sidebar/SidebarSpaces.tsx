@@ -5,7 +5,7 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
-import { useLayoutEffect, useRef, type ComponentType } from "react";
+import { useLayoutEffect, useRef, type ComponentType, type CSSProperties } from "react";
 
 import { isElectron } from "../../env";
 import { useSidebarProjectGroups } from "../../hooks/useSidebarProjectGroups";
@@ -26,7 +26,13 @@ import {
 } from "./sidebarBots";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./SidebarChrome";
 import { SidebarFolderDrop } from "./SidebarFolderDrop";
-import { advanceSpaceSwipe, GAP_MS, type SpaceSwipe } from "./spaceSwipe";
+import {
+  advanceSpaceSwipe,
+  GAP_MS,
+  SPACE_TRANSITION_MS,
+  spaceSwipeEasing,
+  type SpaceSwipe,
+} from "./spaceSwipe";
 
 export interface SidebarPaneProps {
   readonly routeReveal: SidebarRouteReveal;
@@ -40,10 +46,22 @@ export interface SidebarPaneProps {
 }
 
 const panes = ["work", "bots"] as const;
+const trackTiming: CSSProperties & Record<`--${string}`, string> = {
+  "--sidebar-space-duration": `${SPACE_TRANSITION_MS}ms`,
+  "--sidebar-space-easing": spaceSwipeEasing({
+    distance: 1,
+    velocity: 0,
+    duration: SPACE_TRANSITION_MS,
+  }),
+};
 
-function clearTracking(track: HTMLDivElement) {
+function clearSwipeTransform(track: HTMLDivElement) {
   track.style.transform = "";
-  track.style.transition = "";
+  if (track.style.transition === "none") {
+    // A full-width input can already be at the destination before its class commits.
+    track.getBoundingClientRect();
+    track.style.transition = "";
+  }
 }
 
 export function SidebarSpaces({
@@ -64,12 +82,15 @@ export function SidebarSpaces({
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<SpaceSwipe>({ kind: "idle" });
+  const swipeDestinationRef = useRef<SidebarBotMode | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the inline transform must survive until the destination class commits
   useLayoutEffect(() => {
     const track = trackRef.current;
     const swipe = swipeRef.current;
     if (track !== null && (swipe.kind !== "tracking" || swipe.mode !== mode)) {
-      clearTracking(track);
+      if (swipeDestinationRef.current !== mode) track.style.transition = "";
+      swipeDestinationRef.current = null;
+      clearSwipeTransform(track);
     }
   }, [mode]);
 
@@ -82,11 +103,34 @@ export function SidebarSpaces({
 
     const updateSwipe = (input: Parameters<typeof advanceSpaceSwipe>[1], width: number) => {
       const mode = useSidebarBotMode.getState().mode;
-      const update = advanceSpaceSwipe(swipeRef.current, input, width, mode);
-      swipeRef.current = update.swipe;
-      if (update.release === null) return;
-      if (update.release.mode === mode) clearTracking(track);
-      else setSidebarBotMode(update.release.mode);
+      const { swipe, release } = advanceSpaceSwipe(swipeRef.current, input, width, mode);
+      swipeRef.current = swipe;
+      const position = swipe.kind === "tracking" ? swipe : release;
+      if (position === null) return;
+
+      const left = (mode === "bots" ? width : 0) + position.offset;
+      track.style.transition = "none";
+      track.style.transform = `translateX(${-left}px)`;
+      if (swipe.kind === "tracking" || release === null) return;
+
+      const destination = release.mode === "bots" ? width : 0;
+      const distance = Math.abs(destination - left);
+      if (distance > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        // Without a layout read, Chromium can start the transition at the previous wheel position.
+        track.getBoundingClientRect();
+        const easing = spaceSwipeEasing({
+          distance,
+          velocity: release.velocity,
+          duration: SPACE_TRANSITION_MS,
+        });
+        track.style.transition = `transform ${SPACE_TRANSITION_MS}ms ${easing}`;
+      }
+      if (release.mode === mode) {
+        clearSwipeTransform(track);
+      } else {
+        swipeDestinationRef.current = release.mode;
+        setSidebarBotMode(release.mode);
+      }
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -103,11 +147,6 @@ export function SidebarSpaces({
       updateSwipe({ time, deltaX: event.deltaX * unit, deltaY: event.deltaY * unit }, width);
       const swipe = swipeRef.current;
       if (swipe.kind === "tracking" || swipe.kind === "released") event.preventDefault();
-      if (swipe.kind === "tracking") {
-        const left = (swipe.mode === "bots" ? width : 0) + swipe.offset;
-        track.style.transition = "none";
-        track.style.transform = `translateX(${-left}px)`;
-      }
       window.clearTimeout(timer);
       timer = window.setTimeout(
         () => updateSwipe({ time: time + GAP_MS }, viewport.clientWidth),
@@ -115,11 +154,35 @@ export function SidebarSpaces({
       );
     };
 
+    const clearSwipeTransition = (event: TransitionEvent) => {
+      // A queued cancellation from an earlier gesture can arrive during a newer transition.
+      if (
+        event.target === track &&
+        event.propertyName === "transform" &&
+        track.style.transitionProperty === "transform" &&
+        !track
+          .getAnimations()
+          .some(
+            (animation) =>
+              animation instanceof CSSTransition &&
+              animation.transitionProperty === "transform" &&
+              animation.playState !== "finished",
+          )
+      ) {
+        track.style.transition = "";
+      }
+    };
+
     viewport.addEventListener("wheel", onWheel, { passive: false });
+    track.addEventListener("transitionend", clearSwipeTransition);
+    track.addEventListener("transitioncancel", clearSwipeTransition);
     return () => {
       viewport.removeEventListener("wheel", onWheel);
+      track.removeEventListener("transitionend", clearSwipeTransition);
+      track.removeEventListener("transitioncancel", clearSwipeTransition);
       window.clearTimeout(timer);
       swipeRef.current = { kind: "idle" };
+      swipeDestinationRef.current = null;
     };
   }, [hasBotWorkspace]);
 
@@ -160,8 +223,9 @@ export function SidebarSpaces({
             <div
               ref={trackRef}
               data-sidebar-spaces-track=""
+              style={trackTiming}
               className={cn(
-                "flex w-[200%] shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                "flex w-[200%] shrink-0 transition-transform duration-(--sidebar-space-duration) ease-(--sidebar-space-easing) motion-reduce:transition-none!",
                 mode === "bots" ? "transform-[translateX(-50%)]" : "transform-[translateX(0)]",
               )}
             >
