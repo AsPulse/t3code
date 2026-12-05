@@ -31,7 +31,7 @@ import { ProjectFavicon } from "../ProjectFavicon";
 import { hasUnseenCompletion, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ITEM_ICON_CLASS, type CommandPaletteActionItem } from "../CommandPalette.logic";
 
-type SidebarBotMode = "work" | "bots";
+export type SidebarBotMode = "work" | "bots";
 export const useSidebarBotMode = create<{ mode: SidebarBotMode }>()(
   persist<{ mode: SidebarBotMode }>(() => ({ mode: "work" }), {
     name: "t3code:sidebar-bot-mode",
