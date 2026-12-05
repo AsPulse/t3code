@@ -746,28 +746,53 @@ describe("sidebar Bot Workspace", () => {
       if (viewport === null) throw new Error("Work thread list viewport is missing.");
       expect(getComputedStyle(viewport).overscrollBehaviorX).toBe("auto");
 
-      await act(() => {
-        const left = spaces.clientWidth * 0.1;
-        spaces.scrollTo({ left, behavior: "instant" });
-        expect(spaces.scrollLeft).toBe(left);
-      });
+      const wheel = (target: Element, deltaX: number, deltaY = 0) =>
+        target.dispatchEvent(
+          new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, cancelable: true }),
+        );
+      const swipe = async (target: Element, deltas: number[], offset: number) => {
+        using _timers = fakeTimers();
+        const modeBefore = useSidebarBotMode.getState().mode;
+        const rendersBefore = vi.mocked(useBotWorkspaceIndex).mock.calls.length;
+        let dispatched = true;
+        await act(() => {
+          for (const delta of deltas) {
+            vi.advanceTimersByTime(16);
+            dispatched = wheel(target, delta);
+          }
+        });
+        expect(spaces.scrollLeft).toBe(offset);
+        expect(dispatched).toBe(false);
+        expect(useSidebarBotMode.getState().mode).toBe(modeBefore);
+        expect(vi.mocked(useBotWorkspaceIndex)).toHaveBeenCalledTimes(rendersBefore);
+        await act(() => vi.advanceTimersByTime(99));
+        expect(spaces.scrollLeft).toBe(offset);
+        expect(useSidebarBotMode.getState().mode).toBe(modeBefore);
+        await act(() => vi.advanceTimersByTime(1));
+      };
+
+      {
+        using _timers = fakeTimers();
+        expect(getComputedStyle(viewport).overflowY).toBe("scroll");
+        expect(wheel(viewport, 1, 20)).toBe(true);
+        expect(spaces.scrollLeft).toBe(0);
+        await act(() => vi.advanceTimersByTime(100));
+      }
+
+      await swipe(viewport, [4, 4, 8], 16);
       await vi.waitFor(() => expect(spaces.scrollLeft).toBe(0));
       expect(useSidebarBotMode.getState().mode).toBe("work");
 
-      await act(() => {
-        spaces.scrollTo({ left: spaces.clientWidth * 0.2, behavior: "instant" });
-      });
-      await vi.waitFor(() => expect(useSidebarBotMode.getState().mode).toBe("bots"));
+      await swipe(viewport, [1, 1, 6, 15, 6, 5, 3, 1, 1], 39);
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
       await vi.waitFor(() => expect(spaces.scrollLeft).toBe(spaces.clientWidth));
       await expect.element(workPane).toHaveAttribute("inert");
       await expect.element(botsPane).not.toHaveAttribute("inert");
       secondaryBot.focus({ preventScroll: true });
       expect(document.activeElement).toBe(secondaryBot);
 
-      await act(() => {
-        spaces.scrollTo({ left: spaces.clientWidth * 0.8, behavior: "instant" });
-      });
-      await vi.waitFor(() => expect(useSidebarBotMode.getState().mode).toBe("work"));
+      await swipe(botsElement, [-8, -15, -16], 281);
+      expect(useSidebarBotMode.getState().mode).toBe("work");
       await vi.waitFor(() => expect(spaces.scrollLeft).toBe(0));
 
       const settledAt = vi.fn<(left: number) => void>();

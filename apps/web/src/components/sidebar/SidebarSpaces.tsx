@@ -26,6 +26,7 @@ import {
 } from "./sidebarBots";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./SidebarChrome";
 import { SidebarFolderDrop } from "./SidebarFolderDrop";
+import { advanceSpaceSwipe, GAP_MS, type SpaceSwipe } from "./spaceSwipe";
 
 export interface SidebarPaneProps {
   readonly routeReveal: SidebarRouteReveal;
@@ -39,7 +40,6 @@ export interface SidebarPaneProps {
 }
 
 const panes = ["work", "bots"] as const;
-const PANE_SWITCH_THRESHOLD = 0.15;
 
 function scrollToPane(viewport: HTMLDivElement, mode: SidebarBotMode, behavior?: ScrollBehavior) {
   const left = mode === "bots" ? viewport.clientWidth : 0;
@@ -83,15 +83,51 @@ export function SidebarSpaces({
     if (viewport !== null) scrollToPane(viewport, mode);
   }, [hasBotWorkspace, mode]);
 
-  function syncModeFromSettledScroll(viewport: HTMLDivElement) {
-    const width = viewport.clientWidth;
-    if (width === 0) return;
-    const progress = (viewport.scrollLeft - (mode === "bots" ? width : 0)) / width;
-    const direction = progress > 0 ? "bots" : "work";
-    const nextMode = Math.abs(progress) >= PANE_SWITCH_THRESHOLD ? direction : mode;
-    if (nextMode === mode) scrollToPane(viewport, mode);
-    else setSidebarBotMode(nextMode);
-  }
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- horizontal wheel input needs a non-passive listener to prevent native navigation
+  useLayoutEffect(() => {
+    const viewport = hasBotWorkspace ? viewportRef.current : null;
+    if (viewport === null) return;
+    let swipe: SpaceSwipe = { kind: "idle" };
+    let timer: number | undefined;
+
+    const updateSwipe = (input: Parameters<typeof advanceSpaceSwipe>[1], width: number) => {
+      const mode = useSidebarBotMode.getState().mode;
+      const update = advanceSpaceSwipe(swipe, input, width, mode);
+      swipe = update.swipe;
+      if (update.release === null) return;
+      if (update.release.mode === mode) scrollToPane(viewport, mode);
+      else setSidebarBotMode(update.release.mode);
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      const width = viewport.clientWidth;
+      if (width === 0) return;
+      const { deltaMode, timeStamp: time } = event;
+      const unit =
+        deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? width
+            : 1;
+      updateSwipe({ time, deltaX: event.deltaX * unit, deltaY: event.deltaY * unit }, width);
+      if (swipe.kind === "tracking" || swipe.kind === "released") event.preventDefault();
+      if (swipe.kind === "tracking") {
+        viewport.scrollLeft = (swipe.mode === "bots" ? width : 0) + swipe.offset;
+      }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(
+        () => updateSwipe({ time: time + GAP_MS }, viewport.clientWidth),
+        GAP_MS,
+      );
+    };
+
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      viewport.removeEventListener("wheel", onWheel);
+      window.clearTimeout(timer);
+    };
+  }, [hasBotWorkspace]);
 
   const navigateToThread = (threadRef: ScopedThreadRef) => {
     const selection = useThreadSelectionStore.getState();
@@ -125,8 +161,7 @@ export function SidebarSpaces({
           <div
             ref={viewportRef}
             data-sidebar-spaces=""
-            className="flex min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            onScrollEnd={(event) => syncModeFromSettledScroll(event.currentTarget)}
+            className="flex min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-hidden overscroll-x-contain"
           >
             {panes.map((pane) => (
               <div
