@@ -22597,5 +22597,45 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["Navigeringsposter: ", ["enabled"], " av ", ["total"], " på"]
+  "4ffc7bec32e0b867": ["Navigeringsposter: ", ["enabled"], " av ", ["total"], " på"],
+  "f8e598db22ecbb5d": "Flytta till sidofältet för arbete",
+  "e7c5186e5d0053f0": "Flytta till sidofältet för botar",
+  "9fc199c12ecf9b38": ["Ta bort ", ["name"], " från arbetsytan för botar? Tråden behålls."],
+  "cc078274c1b47efe": "Arbetsyta för botar",
+  "985da0da6a389f92": "Använd som arbetsyta för botar",
+  "287a83f2688989e5": "Den här anslutningen kan inte ändra inställningarna för arbetsytan för botar.",
+  "488b5f14a0b6ea79": "Primär",
+  "70f4473794d83cea": "Gör till primär bot",
+  "47888fe745e37546": ["Byt ikon för ", ["name"]],
+  "2b866eaca681d0bd": "Lägg till bot",
+  "70c4276eea57cad1": "Botens namn",
+  "badc96dcb2bdfbe2": "Botar: Öppna primär",
+  "6ab62de5edcfbad2": "Botar: Växla",
+  "33db9717f03232b4": "Oläst",
+  "5f6659ddecd42dd4": "Sidofältsläge",
+  "c266fc4b66cdd435": "Arbete",
+  "03027d58fe8e299a": "Botar",
+  "e61d3985ae2703a9": "Botar med olästa meddelanden",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " pågående botuppgift"],
+        "other": [["count"], " pågående botuppgifter"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Sekundära botar",
+  "373a698f1c83cdad": "Växla sidofältet för botar",
+  "310a0d0fe4dd3c90": "Öppna primär bot",
+  "c3cf090269d3a00b": "Uppdaterar kontext…",
+  "68a4c7ee3f1a0759": "Kontexten kunde inte uppdateras",
+  "8715b6bf7d08a6bb": "Kontexten har uppdaterats",
+  "33c1c64b13b7c2ba": "Redigera bot",
+  "1f457e2aead14735": "Kontextrotation",
+  "2a9173d5e5f486f2": "Tokentröskel",
+  "517327095d4fc523": "Rotera innan promptcachen löper ut",
+  "7f9306118f6d6f0e": "Prompt för överlämning",
+  "6c00abafc150c6ad": "Startprompt"
 }

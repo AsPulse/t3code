@@ -13576,5 +13576,8 @@
         "other": ["Versucht, MCP-Server ", ["count"], "-mal zu prüfen"]
       }
     ]
-  ]
+  ],
+  "c3cf090269d3a00b": "Kontext wird aktualisiert…",
+  "68a4c7ee3f1a0759": "Kontextaktualisierung fehlgeschlagen",
+  "8715b6bf7d08a6bb": "Kontext aktualisiert"
 }

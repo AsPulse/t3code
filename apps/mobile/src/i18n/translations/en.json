@@ -13323,5 +13323,8 @@
         "other": ["Tried to check MCP servers ", ["count"], " times"]
       }
     ]
-  ]
+  ],
+  "c3cf090269d3a00b": "Refreshing context…",
+  "68a4c7ee3f1a0759": "Context refresh failed",
+  "8715b6bf7d08a6bb": "Context refreshed"
 }
