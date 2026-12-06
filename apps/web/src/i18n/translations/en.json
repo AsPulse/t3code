@@ -22755,7 +22755,6 @@
   "70f4473794d83cea": "Make Primary",
   "47888fe745e37546": ["Change icon for ", ["name"]],
   "2b866eaca681d0bd": "Add bot",
-  "d53288636429fbbe": "Rename bot",
   "70c4276eea57cad1": "Bot name",
   "badc96dcb2bdfbe2": "Bots: Open Primary",
   "6ab62de5edcfbad2": "Bots: Toggle",
@@ -22776,5 +22775,14 @@
   ],
   "e63f751a0925938d": "Secondary Bots",
   "373a698f1c83cdad": "Toggle Bots sidebar",
-  "310a0d0fe4dd3c90": "Open Primary Bot"
+  "310a0d0fe4dd3c90": "Open Primary Bot",
+  "c3cf090269d3a00b": "Refreshing context…",
+  "68a4c7ee3f1a0759": "Context refresh failed",
+  "8715b6bf7d08a6bb": "Context refreshed",
+  "33c1c64b13b7c2ba": "Edit bot",
+  "1f457e2aead14735": "Context rotation",
+  "2a9173d5e5f486f2": "Token threshold",
+  "517327095d4fc523": "Rotate before the prompt cache expires",
+  "7f9306118f6d6f0e": "Flush prompt",
+  "6c00abafc150c6ad": "Bootstrap prompt"
 }

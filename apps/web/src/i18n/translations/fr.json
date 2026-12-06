@@ -23156,7 +23156,6 @@
   "70f4473794d83cea": "Définir comme principal",
   "47888fe745e37546": ["Modifier l’icône de ", ["name"]],
   "2b866eaca681d0bd": "Ajouter un bot",
-  "d53288636429fbbe": "Renommer le bot",
   "70c4276eea57cad1": "Nom du bot",
   "badc96dcb2bdfbe2": "Bots : Ouvrir le principal",
   "6ab62de5edcfbad2": "Bots : Basculer",
@@ -23177,5 +23176,14 @@
   ],
   "e63f751a0925938d": "Bots secondaires",
   "373a698f1c83cdad": "Basculer la barre latérale des bots",
-  "310a0d0fe4dd3c90": "Ouvrir le bot principal"
+  "310a0d0fe4dd3c90": "Ouvrir le bot principal",
+  "c3cf090269d3a00b": "Actualisation du contexte…",
+  "68a4c7ee3f1a0759": "Échec de l’actualisation du contexte",
+  "8715b6bf7d08a6bb": "Contexte actualisé",
+  "33c1c64b13b7c2ba": "Modifier le bot",
+  "1f457e2aead14735": "Rotation du contexte",
+  "2a9173d5e5f486f2": "Seuil de jetons",
+  "517327095d4fc523": "Renouveler le contexte avant l’expiration du cache du prompt",
+  "7f9306118f6d6f0e": "Prompt de passation",
+  "6c00abafc150c6ad": "Prompt de démarrage"
 }

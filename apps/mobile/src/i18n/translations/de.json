@@ -13941,5 +13941,8 @@
   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
   "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+  "c3cf090269d3a00b": "Kontext wird aktualisiert…",
+  "68a4c7ee3f1a0759": "Kontextaktualisierung fehlgeschlagen",
+  "8715b6bf7d08a6bb": "Kontext aktualisiert"
 }
