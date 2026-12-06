@@ -3,7 +3,7 @@ import {
   type BotWorkspaceIndex,
 } from "@t3tools/client-runtime/state/bot-workspace";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef, ScrollInputKind } from "@t3tools/contracts";
 import { type HistoryState, useRouter } from "@tanstack/react-router";
 import { useLayoutEffect, useRef, useState, type ComponentType } from "react";
 
@@ -33,6 +33,7 @@ import {
   finishSpaceSpring,
   releaseSpaceSwipe,
   spaceSwipeReleaseDelay,
+  startsPreciseSpaceSwipe,
   switchSpacePage,
   type SpaceSwipe,
 } from "./spaceSwipe";
@@ -51,6 +52,14 @@ export interface SidebarPaneProps {
 }
 
 const panes = ["work", "bots"] as const;
+const SCROLL_INPUT_TIMEOUT_MS = 50;
+
+type BufferedWheel = { event: WheelEvent; width: number; receivedAt: number };
+type PendingScrollInput = {
+  preview: SpaceSwipe;
+  wheels: BufferedWheel[];
+  timeout: number;
+};
 
 export function SidebarSpaces({
   routeReveal,
@@ -77,7 +86,9 @@ export function SidebarSpaces({
     const track = trackRef.current;
     if (!hasBotWorkspace || viewport === null || track === null) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const getScrollInputKind = window.desktopBridge?.getScrollInputKind;
     let state = createSpaceSwipe(useSidebarBotMode.getState().mode === "bots" ? 1 : 0);
+    let pending: PendingScrollInput | undefined;
     let timer: number | undefined;
     let frame: number | undefined;
 
@@ -108,33 +119,87 @@ export function SidebarSpaces({
       }
     };
 
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey) return;
-      const width = viewport.clientWidth;
-      if (width === 0) return;
-      const { state: next, handled } = advanceSpaceSwipe(state, event, width, performance.now());
-      if (handled) event.preventDefault();
+    const applyWheel = (next: SpaceSwipe, bufferedFor = 0) => {
       if (next.gesture !== state.gesture) {
         window.clearTimeout(timer);
         const delay = spaceSwipeReleaseDelay(next.gesture);
         timer =
           delay === null
             ? undefined
-            : window.setTimeout(() => {
-                timer = undefined;
-                update(releaseSpaceSwipe(state, viewport.clientWidth, performance.now()));
-              }, delay);
+            : window.setTimeout(
+                () => {
+                  timer = undefined;
+                  update(releaseSpaceSwipe(state, viewport.clientWidth, performance.now()));
+                },
+                Math.max(0, delay - bufferedFor),
+              );
       }
       update(next);
     };
 
+    const completeQuery = (query: PendingScrollInput, kind: ScrollInputKind) => {
+      if (pending !== query) return;
+      pending = undefined;
+      window.clearTimeout(query.timeout);
+      let classification = kind;
+      for (const { event, width, receivedAt } of query.wheels) {
+        const next = advanceSpaceSwipe(state, event, width, receivedAt, classification);
+        applyWheel(next.state, performance.now() - receivedAt);
+        classification = null;
+      }
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      const width = viewport.clientWidth;
+      if (width === 0) return;
+      const receivedAt = performance.now();
+      if (!pending && getScrollInputKind && startsPreciseSpaceSwipe(state.gesture, event)) {
+        window.clearTimeout(timer);
+        timer = undefined;
+        const query: PendingScrollInput = {
+          preview: state,
+          wheels: [],
+          timeout: window.setTimeout(() => completeQuery(query, null), SCROLL_INPUT_TIMEOUT_MS),
+        };
+        pending = query;
+        const classify = async () => getScrollInputKind();
+        void classify().then(
+          (kind) => completeQuery(query, kind),
+          () => completeQuery(query, null),
+        );
+      }
+
+      const { state: next, handled } = advanceSpaceSwipe(
+        pending?.preview ?? state,
+        event,
+        width,
+        receivedAt,
+      );
+      // Default scrolling must be cancelled during dispatch, before IPC can answer.
+      if (handled) event.preventDefault();
+      if (pending) {
+        pending.preview = next;
+        pending.wheels.push({ event, width, receivedAt });
+      } else {
+        applyWheel(next);
+      }
+    };
+
+    const cancelQuery = () => {
+      window.clearTimeout(pending?.timeout);
+      pending = undefined;
+    };
     const onMotionPreferenceChange = () => {
       if (reducedMotion.matches && state.motion.kind === "settling")
         update(finishSpaceSpring(state));
     };
     const unsubscribe = useSidebarBotMode.subscribe(({ mode }) => {
       const page = mode === "bots" ? 1 : 0;
-      if (page !== state.page) update(switchSpacePage(state, page, performance.now()));
+      if (page === state.page) return;
+      // A manual selection supersedes wheel events that arrived before it.
+      cancelQuery();
+      update(switchSpacePage(state, page, performance.now()));
     });
 
     viewport.addEventListener("wheel", onWheel, { passive: false });
@@ -144,6 +209,7 @@ export function SidebarSpaces({
       viewport.removeEventListener("wheel", onWheel);
       reducedMotion.removeEventListener("change", onMotionPreferenceChange);
       window.clearTimeout(timer);
+      cancelQuery();
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
   }, [hasBotWorkspace]);
