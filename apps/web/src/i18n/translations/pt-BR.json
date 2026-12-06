@@ -23061,7 +23061,6 @@
   "70f4473794d83cea": "Definir como principal",
   "47888fe745e37546": ["Alterar o ícone de ", ["name"]],
   "2b866eaca681d0bd": "Adicionar bot",
-  "d53288636429fbbe": "Renomear bot",
   "70c4276eea57cad1": "Nome do bot",
   "badc96dcb2bdfbe2": "Bots: Abrir principal",
   "6ab62de5edcfbad2": "Bots: Alternar",
@@ -23082,5 +23081,14 @@
   ],
   "e63f751a0925938d": "Bots secundários",
   "373a698f1c83cdad": "Alternar a barra lateral de bots",
-  "310a0d0fe4dd3c90": "Abrir o bot principal"
+  "310a0d0fe4dd3c90": "Abrir o bot principal",
+  "c3cf090269d3a00b": "Atualizando o contexto…",
+  "68a4c7ee3f1a0759": "Não foi possível atualizar o contexto",
+  "8715b6bf7d08a6bb": "Contexto atualizado",
+  "33c1c64b13b7c2ba": "Editar bot",
+  "1f457e2aead14735": "Rotação de contexto",
+  "2a9173d5e5f486f2": "Limite de tokens",
+  "517327095d4fc523": "Rotacionar o contexto antes de o cache do prompt expirar",
+  "7f9306118f6d6f0e": "Prompt de transição",
+  "6c00abafc150c6ad": "Prompt de inicialização"
 }
