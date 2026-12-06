@@ -14591,5 +14591,8 @@
         "other": ["Próbowano sprawdzić serwery MCP ", ["count"], " razy"]
       }
     ]
-  ]
+  ],
+  "c3cf090269d3a00b": "Odświeżanie kontekstu…",
+  "68a4c7ee3f1a0759": "Nie udało się odświeżyć kontekstu",
+  "8715b6bf7d08a6bb": "Kontekst odświeżony"
 }

@@ -24386,7 +24386,6 @@
   "70f4473794d83cea": "Ustaw jako głównego",
   "47888fe745e37546": ["Zmień ikonę bota ", ["name"]],
   "2b866eaca681d0bd": "Dodaj bota",
-  "d53288636429fbbe": "Zmień nazwę bota",
   "70c4276eea57cad1": "Nazwa bota",
   "badc96dcb2bdfbe2": "Boty: Otwórz głównego bota",
   "6ab62de5edcfbad2": "Boty: Przełącz panel",
@@ -24409,5 +24408,14 @@
   ],
   "e63f751a0925938d": "Boty dodatkowe",
   "373a698f1c83cdad": "Przełącz panel Boty",
-  "310a0d0fe4dd3c90": "Otwórz głównego bota"
+  "310a0d0fe4dd3c90": "Otwórz głównego bota",
+  "c3cf090269d3a00b": "Odświeżanie kontekstu…",
+  "68a4c7ee3f1a0759": "Nie udało się odświeżyć kontekstu",
+  "8715b6bf7d08a6bb": "Kontekst odświeżony",
+  "33c1c64b13b7c2ba": "Edytuj bota",
+  "1f457e2aead14735": "Rotacja kontekstu",
+  "2a9173d5e5f486f2": "Próg tokenów",
+  "517327095d4fc523": "Odśwież kontekst przed wygaśnięciem cache promptów",
+  "7f9306118f6d6f0e": "Polecenie podsumowania",
+  "6c00abafc150c6ad": "Polecenie startowe"
 }

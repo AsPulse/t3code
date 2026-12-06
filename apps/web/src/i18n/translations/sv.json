@@ -22598,7 +22598,6 @@
   "70f4473794d83cea": "Gör till primär bot",
   "47888fe745e37546": ["Byt ikon för ", ["name"]],
   "2b866eaca681d0bd": "Lägg till bot",
-  "d53288636429fbbe": "Byt namn på bot",
   "70c4276eea57cad1": "Botens namn",
   "badc96dcb2bdfbe2": "Botar: Öppna primär",
   "6ab62de5edcfbad2": "Botar: Växla",
@@ -22619,5 +22618,14 @@
   ],
   "e63f751a0925938d": "Sekundära botar",
   "373a698f1c83cdad": "Växla sidofältet för botar",
-  "310a0d0fe4dd3c90": "Öppna primär bot"
+  "310a0d0fe4dd3c90": "Öppna primär bot",
+  "c3cf090269d3a00b": "Uppdaterar kontext…",
+  "68a4c7ee3f1a0759": "Kontexten kunde inte uppdateras",
+  "8715b6bf7d08a6bb": "Kontexten har uppdaterats",
+  "33c1c64b13b7c2ba": "Redigera bot",
+  "1f457e2aead14735": "Kontextrotation",
+  "2a9173d5e5f486f2": "Tokentröskel",
+  "517327095d4fc523": "Rotera innan promptcachen löper ut",
+  "7f9306118f6d6f0e": "Prompt för överlämning",
+  "6c00abafc150c6ad": "Startprompt"
 }

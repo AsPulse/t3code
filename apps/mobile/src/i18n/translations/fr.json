@@ -13583,5 +13583,8 @@
         "other": ["Tentative de vérification des serveurs MCP ", ["count"], " fois"]
       }
     ]
-  ]
+  ],
+  "c3cf090269d3a00b": "Actualisation du contexte…",
+  "68a4c7ee3f1a0759": "Échec de l’actualisation du contexte",
+  "8715b6bf7d08a6bb": "Contexte actualisé"
 }
