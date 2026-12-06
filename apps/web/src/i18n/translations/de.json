@@ -22802,5 +22802,40 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["Navigationseinträge: ", ["enabled"], " von ", ["total"], " an"]
+  "4ffc7bec32e0b867": ["Navigationseinträge: ", ["enabled"], " von ", ["total"], " an"],
+  "f8e598db22ecbb5d": "In die Arbeitsseitenleiste verschieben",
+  "e7c5186e5d0053f0": "In die Bot-Seitenleiste verschieben",
+  "9fc199c12ecf9b38": [
+    ["name"],
+    " aus dem Bot-Arbeitsbereich entfernen? Der Thread bleibt erhalten."
+  ],
+  "cc078274c1b47efe": "Bot-Arbeitsbereich",
+  "985da0da6a389f92": "Als Bot-Arbeitsbereich verwenden",
+  "287a83f2688989e5": "Diese Verbindung kann die Einstellungen des Bot-Arbeitsbereichs nicht ändern.",
+  "488b5f14a0b6ea79": "Primär",
+  "70f4473794d83cea": "Als primären Bot festlegen",
+  "47888fe745e37546": ["Symbol für ", ["name"], " ändern"],
+  "2b866eaca681d0bd": "Bot hinzufügen",
+  "d53288636429fbbe": "Bot umbenennen",
+  "70c4276eea57cad1": "Botname",
+  "badc96dcb2bdfbe2": "Bots: Primären Bot öffnen",
+  "6ab62de5edcfbad2": "Bots: Umschalten",
+  "33db9717f03232b4": "Ungelesen",
+  "5f6659ddecd42dd4": "Seitenleistenmodus",
+  "c266fc4b66cdd435": "Arbeit",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "Ungelesene Bots",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " laufende Bot-Aufgabe"],
+        "other": [["count"], " laufende Bot-Aufgaben"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Sekundäre Bots",
+  "373a698f1c83cdad": "Bot-Seitenleiste umschalten",
+  "310a0d0fe4dd3c90": "Primären Bot öffnen"
 }

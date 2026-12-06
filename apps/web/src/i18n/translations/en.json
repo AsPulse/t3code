@@ -22442,5 +22442,37 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["Navigation entries: ", ["enabled"], " of ", ["total"], " on"]
+  "4ffc7bec32e0b867": ["Navigation entries: ", ["enabled"], " of ", ["total"], " on"],
+  "f8e598db22ecbb5d": "Move to Work sidebar",
+  "e7c5186e5d0053f0": "Move to Bots sidebar",
+  "9fc199c12ecf9b38": ["Remove ", ["name"], " from Bot Workspace? Its thread will be kept."],
+  "cc078274c1b47efe": "Bot Workspace",
+  "985da0da6a389f92": "Use as Bot Workspace",
+  "287a83f2688989e5": "This connection cannot change Bot Workspace settings.",
+  "488b5f14a0b6ea79": "Primary",
+  "70f4473794d83cea": "Make Primary",
+  "47888fe745e37546": ["Change icon for ", ["name"]],
+  "2b866eaca681d0bd": "Add bot",
+  "d53288636429fbbe": "Rename bot",
+  "70c4276eea57cad1": "Bot name",
+  "badc96dcb2bdfbe2": "Bots: Open Primary",
+  "6ab62de5edcfbad2": "Bots: Toggle",
+  "33db9717f03232b4": "Unread",
+  "5f6659ddecd42dd4": "Sidebar mode",
+  "c266fc4b66cdd435": "Work",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "Unread bots",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " working bot task"],
+        "other": [["count"], " working bot tasks"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Secondary Bots",
+  "373a698f1c83cdad": "Toggle Bots sidebar",
+  "310a0d0fe4dd3c90": "Open Primary Bot"
 }

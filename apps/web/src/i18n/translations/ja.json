@@ -21726,5 +21726,36 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["ナビゲーション項目: ", ["total"], " 個中 ", ["enabled"], " 個がオン"]
+  "4ffc7bec32e0b867": ["ナビゲーション項目: ", ["total"], " 個中 ", ["enabled"], " 個がオン"],
+  "f8e598db22ecbb5d": "Work サイドバーへ移動",
+  "e7c5186e5d0053f0": "Bots サイドバーへ移動",
+  "9fc199c12ecf9b38": [["name"], " を Bot Workspace から削除しますか？ スレッドは残ります。"],
+  "cc078274c1b47efe": "Bot Workspace",
+  "985da0da6a389f92": "Bot Workspace として使う",
+  "287a83f2688989e5": "この接続では Bot Workspace の設定を変更できません。",
+  "488b5f14a0b6ea79": "Primary",
+  "70f4473794d83cea": "Primary にする",
+  "47888fe745e37546": [["name"], " のアイコンを変更"],
+  "2b866eaca681d0bd": "Bot を追加",
+  "d53288636429fbbe": "Bot の名前を変更",
+  "70c4276eea57cad1": "Bot の名前",
+  "badc96dcb2bdfbe2": "Bots: Primary を開く",
+  "6ab62de5edcfbad2": "Bots: 切り替え",
+  "33db9717f03232b4": "未読",
+  "5f6659ddecd42dd4": "サイドバーのモード",
+  "c266fc4b66cdd435": "Work",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "未読の Bot",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["稼働中の Bot タスク ", ["count"], " 件"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Secondary Bot",
+  "373a698f1c83cdad": "Bots サイドバーを切り替える",
+  "310a0d0fe4dd3c90": "Primary Bot を開く"
 }

@@ -22750,5 +22750,41 @@
       }
     ]
   ],
-  "4ffc7bec32e0b867": ["Itens de navegação: ", ["enabled"], " de ", ["total"], " ativados"]
+  "4ffc7bec32e0b867": ["Itens de navegação: ", ["enabled"], " de ", ["total"], " ativados"],
+  "f8e598db22ecbb5d": "Mover para a barra lateral de trabalho",
+  "e7c5186e5d0053f0": "Mover para a barra lateral de bots",
+  "9fc199c12ecf9b38": [
+    "Remover ",
+    ["name"],
+    " do espaço de trabalho de bots? A conversa será mantida."
+  ],
+  "cc078274c1b47efe": "Espaço de trabalho de bots",
+  "985da0da6a389f92": "Usar como espaço de trabalho de bots",
+  "287a83f2688989e5": "Esta conexão não pode alterar as configurações do espaço de trabalho de bots.",
+  "488b5f14a0b6ea79": "Principal",
+  "70f4473794d83cea": "Definir como principal",
+  "47888fe745e37546": ["Alterar o ícone de ", ["name"]],
+  "2b866eaca681d0bd": "Adicionar bot",
+  "d53288636429fbbe": "Renomear bot",
+  "70c4276eea57cad1": "Nome do bot",
+  "badc96dcb2bdfbe2": "Bots: Abrir principal",
+  "6ab62de5edcfbad2": "Bots: Alternar",
+  "33db9717f03232b4": "Não lido",
+  "5f6659ddecd42dd4": "Modo da barra lateral",
+  "c266fc4b66cdd435": "Trabalho",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "Bots com mensagens não lidas",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa de bot em andamento"],
+        "other": [["count"], " tarefas de bots em andamento"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Bots secundários",
+  "373a698f1c83cdad": "Alternar a barra lateral de bots",
+  "310a0d0fe4dd3c90": "Abrir o bot principal"
 }
