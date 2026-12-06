@@ -4388,6 +4388,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(command.toolOverrides === undefined ? {} : { toolOverrides: command.toolOverrides }),
       activeProviderThreadId: null,
       pullRequests: [],
+      ...(command.tags?.length ? { tags: [...new Set(command.tags)] } : {}),
       ...(command.linkOrigin === undefined ? {} : { linkOrigin: command.linkOrigin }),
       // Only stamped work names a remote parent, so a client cannot claim one.
       ...(command.linkOrigin === undefined || command.delegatedFrom === undefined
