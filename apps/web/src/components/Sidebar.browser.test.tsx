@@ -27,6 +27,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   type ScopedThreadRef,
+  type ScrollInputKind,
 } from "@t3tools/contracts";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
@@ -961,13 +962,23 @@ describe("sidebar thread card layout", () => {
 
 describe("sidebar Bot Workspace", () => {
   it.each([
-    { enabled: false, initialMode: "bots", reducedMotion: false },
-    { enabled: true, initialMode: "work", reducedMotion: false },
-    { enabled: true, initialMode: "bots", reducedMotion: true },
+    { enabled: false, initialMode: "bots", reducedMotion: false, nativeWheel: false },
+    { enabled: true, initialMode: "work", reducedMotion: false, nativeWheel: false },
+    { enabled: true, initialMode: "bots", reducedMotion: true, nativeWheel: false },
+    { enabled: true, initialMode: "work", reducedMotion: true, nativeWheel: true },
   ] as const)(
-    "renders the thread spaces (workspace=$enabled, mode=$initialMode, reduced motion=$reducedMotion)",
-    async ({ enabled, initialMode, reducedMotion }) => {
+    "renders the thread spaces (workspace=$enabled, mode=$initialMode, reduced motion=$reducedMotion, native wheel=$nativeWheel)",
+    async ({ enabled, initialMode, reducedMotion, nativeWheel }) => {
       await using stack = new AsyncDisposableStack();
+      const classification = Promise.withResolvers<ScrollInputKind>();
+      const lateClassification = Promise.withResolvers<ScrollInputKind>();
+      const getScrollInputKind = vi
+        .fn(() => lateClassification.promise)
+        .mockReturnValueOnce(classification.promise);
+      using _bridge = stubGlobal(
+        "desktopBridge",
+        nativeWheel ? { getScrollInputKind, getSystemLocale: () => null } : undefined,
+      );
       const style = document.createElement("style");
       style.textContent = appCss;
       document.head.append(style);
@@ -1135,6 +1146,58 @@ describe("sidebar Bot Workspace", () => {
         });
         return workViewport.dispatchEvent(event);
       };
+
+      if (nativeWheel) {
+        await act(() => expect(wheel(0, 1)).toBe(false));
+        await advance(34);
+        await act(() => expect(wheel(34, 11)).toBe(false));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+
+        await act(() => classification.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-320);
+        expect(getScrollInputKind).toHaveBeenCalledTimes(1);
+
+        await advance(266);
+        await act(() => expect(wheel(300, -24)).toBe(false));
+        await advance(16);
+        await act(() => expect(wheel(316, -24)).toBe(false));
+        await advance(33);
+        expect(position()).toBe(-320);
+        await advance(1);
+        expect(position()).toBe(-296);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        await advance(26);
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+        expect(getScrollInputKind).toHaveBeenCalledTimes(2);
+
+        const nextClassification = Promise.withResolvers<ScrollInputKind>();
+        getScrollInputKind.mockReturnValueOnce(nextClassification.promise);
+        await advance(124);
+        for (const [index, delta] of [20, 16, 12, 8, -24].entries()) {
+          await act(() => expect(wheel(500 + index * 4, delta)).toBe(false));
+          await advance(4);
+        }
+        expect(getScrollInputKind).toHaveBeenCalledTimes(3);
+        await act(() => lateClassification.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+        await act(() => nextClassification.resolve("phased"));
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-308);
+
+        const afterToggle = Promise.withResolvers<ScrollInputKind>();
+        getScrollInputKind.mockReturnValueOnce(afterToggle.promise);
+        await advance(300);
+        await act(() => expect(wheel(820, 20)).toBe(false));
+        await clickToggle(workToggle);
+        await act(() => afterToggle.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(getScrollInputKind).toHaveBeenCalledTimes(4);
+        return;
+      }
 
       if (reducedMotion) {
         await expect.element(workPane).toHaveAttribute("inert");
