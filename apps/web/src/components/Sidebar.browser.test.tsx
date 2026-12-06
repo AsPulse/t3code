@@ -33,10 +33,11 @@ import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
+import { planAdvanceToNextThread } from "../advanceToNextThread";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
@@ -1061,15 +1062,34 @@ describe("sidebar thread card layout", () => {
 });
 
 describe("sidebar Bot Workspace", () => {
-  it.each([true, false])(
-    "routes bot rows only when a workspace is enabled (%s)",
-    async (enabled) => {
-      using stack = new DisposableStack();
+  it.each([
+    { enabled: false, initialMode: "bots", reducedMotion: false },
+    { enabled: true, initialMode: "work", reducedMotion: false },
+    { enabled: true, initialMode: "bots", reducedMotion: true },
+  ] as const)(
+    "renders the thread spaces (workspace=$enabled, mode=$initialMode, reduced motion=$reducedMotion)",
+    async ({ enabled, initialMode, reducedMotion }) => {
+      await using stack = new AsyncDisposableStack();
       const drafts = useComposerDraftStore.getState();
-      stack.defer(() => useComposerDraftStore.setState(drafts, true));
+      stack.defer(() => {
+        useComposerDraftStore.setState(drafts, true);
+      });
       const previousSettings = getClientSettings();
       stack.defer(() => __setClientSettingsForTests(previousSettings));
       __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+      const style = document.createElement("style");
+      style.textContent = appCss;
+      document.head.append(style);
+      stack.defer(() => style.remove());
+      const session = cdp();
+      await session.send("Emulation.setEmulatedMedia", {
+        features: [
+          { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" },
+        ],
+      });
+      stack.defer(async () => {
+        await session.send("Emulation.setEmulatedMedia", { features: [] });
+      });
       const workProject = project("coding");
       const botProject = project("bot-workspace");
       const resident = threadShell(botProject.id, 1);
@@ -1077,6 +1097,7 @@ describe("sidebar Bot Workspace", () => {
       const workspaceThread = threadShell(botProject.id, 3);
       const work = threadShell(workProject.id, 4);
       const taggedTask = { ...threadShell(workProject.id, 5), tags: [BOT_TASK_TAG] };
+      const handleNewThread = vi.fn().mockResolvedValue(null);
       vi.mocked(useProjects).mockReturnValue([workProject, botProject]);
       vi.mocked(useQuietThreadShells).mockReturnValue([
         resident,
@@ -1091,7 +1112,7 @@ describe("sidebar Bot Workspace", () => {
         activeThread: null,
         defaultProjectRef: null,
         defaultProjectFallbackReady: true,
-        handleNewThread: vi.fn().mockResolvedValue(null),
+        handleNewThread,
         routeDraftId: null,
         routeThreadRef: null,
       });
@@ -1130,23 +1151,43 @@ describe("sidebar Bot Workspace", () => {
           botProject.environmentId,
         ),
       );
-      useSidebarBotMode.setState({ mode: enabled ? "work" : "bots" });
+      useSidebarBotMode.setState({ mode: initialMode });
       stack.defer(() => {
         useSidebarBotMode.setState({ mode: "work" });
         vi.mocked(useBotWorkspaceIndex).mockReset();
       });
-      const sidebar = () => (
+      const container = document.createElement("div");
+      container.style.width = "320px";
+      const SidebarFixture = () => (
         <SidebarProvider>
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
         </SidebarProvider>
       );
-      await using screen = await render(sidebar());
+      const root = createRootRoute({ component: SidebarFixture });
+      const router = createRouter({
+        routeTree: root.addChildren([
+          createRoute({ getParentRoute: () => root, path: "/" }),
+          createRoute({ getParentRoute: () => root, path: "/$environmentId/$threadId" }),
+        ]),
+        history: createMemoryHistory({ initialEntries: [`/local/${work.id}`] }),
+        disableGlobalCatchBoundary: true,
+      });
+      await using screen = await render(<RouterProvider router={router} />, {
+        container,
+        router: false,
+      });
 
-      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
+      const spaces = screen.container.querySelector<HTMLElement>("[data-sidebar-spaces]");
       if (!enabled) {
+        expect(spaces).toBeNull();
+        expect(screen.container.querySelectorAll("[data-sidebar=content]")).toHaveLength(1);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
         await expect
           .element(screen.getByRole("group", { name: "Sidebar mode" }))
           .not.toBeInTheDocument();
+        await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
         await expect
           .element(screen.getByText(taggedTask.title, { exact: true }))
           .toBeInTheDocument();
@@ -1154,35 +1195,185 @@ describe("sidebar Bot Workspace", () => {
         return;
       }
 
-      await expect.element(screen.getByRole("button", { name: "Build bot" })).toBeInTheDocument();
-      await expect
-        .element(screen.getByText(resident.title, { exact: true }))
-        .not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText(workspaceThread.title, { exact: true }))
-        .not.toBeInTheDocument();
-      await expect
-        .element(screen.getByText(taggedTask.title, { exact: true }))
-        .not.toBeInTheDocument();
+      if (spaces === null) throw new Error("Sidebar spaces are missing.");
+      const track = spaces.querySelector<HTMLElement>("[data-sidebar-spaces-track]");
+      if (track === null) throw new Error("Sidebar track is missing.");
+      const position = () =>
+        track.getBoundingClientRect().left - spaces.getBoundingClientRect().left;
+      expect(spaces.clientWidth).toBe(320);
+      expect(track.offsetWidth).toBe(640);
+      expect(position()).toBe(initialMode === "bots" ? -320 : 0);
+      expect(track.getAnimations()).toHaveLength(0);
 
-      await userEvent.click(screen.getByRole("button", { name: "Bots", exact: true }));
+      const workElement = spaces.querySelector<HTMLElement>('[data-sidebar-pane="work"]');
+      const botsElement = spaces.querySelector<HTMLElement>('[data-sidebar-pane="bots"]');
+      if (workElement === null || botsElement === null)
+        throw new Error("Both thread spaces must be rendered.");
+      const workPane = page.elementLocator(workElement);
+      const botsPane = page.elementLocator(botsElement);
+      await expect.element(workPane.getByText(work.title, { exact: true })).toBeInTheDocument();
       await expect
-        .element(screen.getByText(secondary.title, { exact: true }))
-        .not.toBeInTheDocument();
-      await expect.element(screen.getByText("Review bot", { exact: true })).toBeInTheDocument();
-      await expect
-        .element(screen.getByText(workspaceThread.title, { exact: true }))
+        .element(botsPane.getByText(workspaceThread.title, { exact: true }))
         .toBeInTheDocument();
-      await expect.element(screen.getByText(taggedTask.title, { exact: true })).toBeInTheDocument();
-      await expect.element(screen.getByText(work.title, { exact: true })).not.toBeInTheDocument();
+      await expect
+        .element(botsPane.getByText(taggedTask.title, { exact: true }))
+        .toBeInTheDocument();
+      await expect.element(botsPane.getByText(work.title, { exact: true })).not.toBeInTheDocument();
+      for (const thread of [resident, secondary]) {
+        await expect
+          .element(screen.getByText(thread.title, { exact: true }))
+          .not.toBeInTheDocument();
+      }
+      await expect.element(screen.getByRole("button", { name: "Build bot" })).toBeInTheDocument();
+      await expect.element(botsPane.getByText("Review bot", { exact: true })).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole("button", { name: "Work", exact: true }));
-      await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
-      await expect.element(screen.getByText("Review bot", { exact: true })).not.toBeInTheDocument();
+      const workToggle = screen.getByRole("button", { name: "Work", exact: true });
+      const botsToggle = screen.getByRole("button", { name: "Bots", exact: true });
+      const workViewport = workElement.querySelector("[data-slot=scroll-area-viewport]");
+      if (workViewport === null) throw new Error("Work thread list viewport is missing.");
+
+      if (reducedMotion) {
+        const botsSearch = botsPane.getByRole("combobox", { name: "Search threads" });
+        await userEvent.fill(botsSearch, workspaceThread.title);
+        expect(vi.mocked(useQuietThreadShells)).toHaveBeenLastCalledWith(true);
+
+        await userEvent.click(workToggle);
+        expect(vi.mocked(useQuietThreadShells)).toHaveBeenLastCalledWith(false);
+        const advanceFromWork = planAdvanceToNextThread(
+          scopeThreadRef(work.environmentId, work.id),
+        );
+        if (advanceFromWork === null) throw new Error("No sidebar advance planner is registered.");
+        advanceFromWork();
+        expect(handleNewThread).toHaveBeenCalledExactlyOnceWith(
+          scopeProjectRef(workProject.environmentId, workProject.id),
+        );
+
+        const workSearch = workPane.getByRole("combobox", { name: "Search threads" });
+        await expect.element(workSearch).toHaveValue("");
+        await userEvent.click(botsToggle);
+        await expect.element(botsSearch).toHaveValue(workspaceThread.title);
+        await userEvent.fill(botsSearch, "");
+        expect(vi.mocked(useQuietThreadShells)).toHaveBeenLastCalledWith(false);
+      }
+
+      using _timers = fakeTimers();
+      using frames = vi.spyOn(window, "requestAnimationFrame");
+      const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+      const nextFrame = () => act(() => vi.advanceTimersToNextFrame());
+      const clickToggle = (toggle: typeof workToggle) =>
+        act(() => {
+          const button = toggle.element();
+          if (!(button instanceof HTMLButtonElement)) throw new Error("Mode toggle is missing.");
+          button.click();
+        });
+      const wheel = (timeStamp: number, deltaX: number, deltaY = 0, ctrlKey = false) => {
+        const event = new WheelEvent("wheel", {
+          deltaX,
+          deltaY,
+          ctrlKey,
+          bubbles: true,
+          cancelable: true,
+        });
+        Object.defineProperties(event, {
+          timeStamp: { value: timeStamp },
+          wheelDeltaX: { value: -3 * deltaX },
+          wheelDeltaY: { value: -3 * deltaY },
+        });
+        return workViewport.dispatchEvent(event);
+      };
+
+      if (reducedMotion) {
+        await expect.element(workPane).toHaveAttribute("inert");
+        await userEvent.click(workToggle);
+        expect(position()).toBe(0);
+
+        await act(() => expect(wheel(0, 40)).toBe(false));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(-20);
+        await advance(16);
+        await act(() => expect(wheel(16, 40)).toBe(false));
+        const framesBeforeRelease = frames.mock.calls.length;
+        await advance(60);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-320);
+        expect(frames).toHaveBeenCalledTimes(framesBeforeRelease);
+        return;
+      }
+
+      await expect.element(workPane).not.toHaveAttribute("inert");
+      await expect.element(botsPane).toHaveAttribute("inert");
+      const secondaryBot = botsPane.getByRole("button", { name: "Review bot" }).element();
+      secondaryBot.focus({ preventScroll: true });
+      expect(document.activeElement).not.toBe(secondaryBot);
+      expect(getComputedStyle(workViewport).overflowY).toBe("scroll");
+      expect(wheel(0, 120, 0, true)).toBe(true);
+      expect(wheel(0, 1, 20)).toBe(true);
+      expect(position()).toBe(0);
+      await advance(60);
+
+      const rendersBeforeDrag = vi.mocked(useBotWorkspaceIndex).mock.calls.length;
+      await act(() => expect(wheel(60, 8)).toBe(false));
+      await advance(16);
+      await act(() => expect(wheel(76, 16)).toBe(false));
+      await advance(16);
+      await act(() => expect(wheel(92, 16)).toBe(false));
+      expect(position()).toBe(-20);
+      expect(vi.mocked(useBotWorkspaceIndex)).toHaveBeenCalledTimes(rendersBeforeDrag);
+
+      await advance(59);
+      expect(useSidebarBotMode.getState().mode).toBe("work");
+      expect(position()).toBe(-20);
+      await advance(1);
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      const rendersAfterSelection = vi.mocked(useBotWorkspaceIndex).mock.calls.length;
+      await nextFrame();
+      expect(position()).toBeLessThan(-20);
+      expect(position()).toBeGreaterThan(-320);
+      await advance(400);
+      expect(position()).toBe(-320);
+      expect(vi.mocked(useBotWorkspaceIndex)).toHaveBeenCalledTimes(rendersAfterSelection);
+      const settledFrames = frames.mock.calls.length;
+      await advance(400);
+      expect(frames).toHaveBeenCalledTimes(settledFrames);
+      await expect.element(workPane).toHaveAttribute("inert");
+      await expect.element(botsPane).not.toHaveAttribute("inert");
+      secondaryBot.focus();
+      expect(document.activeElement).toBe(secondaryBot);
+
+      await clickToggle(workToggle);
+      expect(useSidebarBotMode.getState().mode).toBe("work");
+      expect(position()).toBe(-320);
+      await nextFrame();
+      const moving = position();
+      expect(moving).toBeGreaterThan(-320);
+      expect(moving).toBeLessThan(0);
+      container.style.width = "240px";
+      expect(spaces.clientWidth).toBe(240);
+      expect(position()).toBeCloseTo(moving * 0.75);
+      await advance(400);
+      expect(position()).toBe(0);
+
+      await clickToggle(botsToggle);
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      expect(position()).toBe(0);
+      await nextFrame();
+      expect(position()).toBeLessThan(0);
+      expect(position()).toBeGreaterThan(-240);
+      const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const changed = new Promise<void>((resolve) => {
+        preference.addEventListener("change", () => resolve(), { once: true });
+      });
+      await session.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      await changed;
+      expect(position()).toBe(-240);
+      expect(track.getAnimations()).toHaveLength(0);
 
       const botDraftId = DraftId.make("bot-workspace-draft");
       const workDraftId = DraftId.make("bot-workspace-work-draft");
       vi.mocked(useQuietThreadShells).mockReturnValue([resident, secondary]);
+      await clickToggle(workToggle);
       await act(() => {
         drafts.setProjectDraftThreadId(
           scopeProjectRef(botProject.environmentId, botProject.id),
@@ -1191,11 +1382,9 @@ describe("sidebar Bot Workspace", () => {
         );
         drafts.setPrompt(botDraftId, "Draft in the bot workspace");
       });
-      await screen.rerender(sidebar());
-      const empty = screen.getByText("No threads yet", { exact: true });
-      const draftRow = screen.getByTestId("sidebar-draft-row");
-      await expect.element(empty).toBeVisible();
-      await expect.element(draftRow).not.toBeInTheDocument();
+      const workDraftRow = workPane.getByTestId("sidebar-draft-row");
+      await expect.element(workPane.getByText("No threads yet", { exact: true })).toBeVisible();
+      await expect.element(workDraftRow).not.toBeInTheDocument();
 
       await act(() => {
         drafts.setProjectDraftThreadId(
@@ -1206,11 +1395,11 @@ describe("sidebar Bot Workspace", () => {
         drafts.setPrompt(workDraftId, "Draft in the coding project");
       });
       await expect
-        .element(draftRow.getByText("Draft in the coding project", { exact: true }))
+        .element(workDraftRow.getByText("Draft in the coding project", { exact: true }))
         .toBeVisible();
-      await userEvent.click(screen.getByRole("button", { name: "Bots", exact: true }));
-      await expect.element(empty).toBeVisible();
-      await expect.element(draftRow).not.toBeInTheDocument();
+      await clickToggle(botsToggle);
+      await expect.element(botsPane.getByText("No threads yet", { exact: true })).toBeVisible();
+      await expect.element(botsPane.getByTestId("sidebar-draft-row")).not.toBeInTheDocument();
     },
   );
 });

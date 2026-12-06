@@ -37,6 +37,7 @@ describe("HistorySwipeNavigation", () => {
     ["scrolling over a preview panel keeps the thread", "preview-panel", 0, -130, false],
     ["scrolling over a desktop preview keeps the thread", "preview-viewport", 0, 130, false],
     ["scrolling over a streamed preview keeps the thread", "server-browser", 0, -130, false],
+    ["swiping over sidebar spaces keeps the thread", "sidebar-spaces", 0, -130, false],
     ["swiping back over a panel without overflow navigates", "none", 0, -130, true],
     ["a swipe that started in a closed dialog keeps the thread", "closed-dialog", 0, -130, false],
     ["swiping back over an open alert dialog keeps the thread", "alertdialog", 0, -130, false],
@@ -56,6 +57,12 @@ describe("HistorySwipeNavigation", () => {
     const content = viewport.appendChild(document.createElement("div"));
     content.style.cssText = `height: 20px; width: ${noOverflow ? 100 : 1000}px`;
     viewport.scrollLeft = scrollLeft;
+
+    if (scroller === "sidebar-spaces") {
+      viewport.setAttribute("data-sidebar-spaces", "");
+      viewport.style.overflowX = "hidden";
+      content.style.width = "1000px";
+    }
 
     if (scroller === "closed-dialog") {
       panel.setAttribute("role", "dialog");
