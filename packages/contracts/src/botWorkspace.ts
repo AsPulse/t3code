@@ -102,6 +102,7 @@ export class BotRegistryError extends Schema.TaggedError<BotRegistryError>()("Bo
 }
 
 export const BOT_TASK_TAG = "bot:task";
+export const BOT_QUIET_TAG = "bot:quiet";
 const BOT_OWNER_PREFIX = "bot:owner:";
 const decodeThreadId = Schema.decodeUnknownOption(ThreadId);
 
