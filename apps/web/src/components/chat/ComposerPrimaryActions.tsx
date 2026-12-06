@@ -63,6 +63,7 @@ interface ComposerPrimaryActionsProps {
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
+  onOpenFollowUpMenu?: MouseEventHandler<HTMLButtonElement>;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
@@ -254,6 +255,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   preserveComposerFocusOnPointerDown = false,
   isEditingQueuedMessage = false,
   onSubmitMessage,
+  onOpenFollowUpMenu,
   onResume,
   onPreviousPendingQuestion,
   onInterrupt,
@@ -423,13 +425,21 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       : alternateShortcutLabel
         ? gt`Click to queue, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to steer`
         : gt`Click to queue, ${{ modifier }}-click to steer`;
+  const offersFollowUpChoice =
+    isRunning && !isEditingQueuedMessage && canSteer && !showResume && !compactsBeforeSend;
+  const followUpMenuHandler = offersFollowUpChoice ? onOpenFollowUpMenu : undefined;
   const submitTooltip =
     submitStatus ??
-    (compactsBeforeSend
-      ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
-        ? dispatchTooltip
-        : submitLabel);
+    (compactsBeforeSend ? (
+      gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
+    ) : offersFollowUpChoice ? (
+      <>
+        <div>{dispatchTooltip}</div>
+        {followUpMenuHandler ? <div>{gt`Right-click to choose Queue or Steer`}</div> : null}
+      </>
+    ) : (
+      submitLabel
+    ));
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
@@ -450,6 +460,17 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         if (showResume) onResume?.();
         else onSubmitMessage?.(event);
       }}
+      onContextMenu={
+        followUpMenuHandler
+          ? (event) => {
+              if (stopPhase === "landed") {
+                event.preventDefault();
+                return;
+              }
+              followUpMenuHandler(event);
+            }
+          : undefined
+      }
       disabled={
         isBusyOrHeld ||
         isSendDisabled ||
