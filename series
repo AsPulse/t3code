@@ -2,10 +2,10 @@
 # 先頭の単語がブランチ名で、残りはメモ。外したブランチは消さずにコメントアウトし、理由を書く。
 #
 # branch               note
-carry/backport-39362   upstream の #39362（bddcfb717c）を先に取り込む。Antigravity で delegate_task などの大きい T3 MCP ツールが共有予算から捨てられるのを、tool_call proxy への遅延で防ぐ。v0.1.13 より後の upstream リリースに入ったら外す
+# carry/backport-39362 v0.1.14 で upstream に入ったため外した（#39362 / bddcfb717c が v0.1.14 に含まれ、carry はその同一の cherry-pick）
 carry/delegate-runtime-mode-override delegate_task の runtime mode を provider instance / model ごとの設定で上書きする
 carry/fork-release     aspulse-v* タグの push で Linux x64 CLI tarball をビルドし Release に載せる
-carry/telemetry-off-skips-identity-read テレメトリ無効時は識別子のためにプロバイダーのログインファイルや anonymous ID を読まない
+carry/telemetry-off-skips-identity-read テレメトリ無効時は識別子のために anonymous ID ファイルや T3 Connect のリンク済みユーザー ID を読まない
 carry/send-button-context-menu-queue 実行中のターンで送信ボタンを右クリックすると Queue / Steer を選べるメニューを出す
 # carry/bot-workspace-sidebar carry/bots に統合
 carry/nested-subagents-in-lineage Lineage パネルで、サブエージェントが起動したサブエージェント（子孫）を入れ子で表示する
