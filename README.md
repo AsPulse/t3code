@@ -58,22 +58,23 @@ for hook in post-checkout pre-commit; do
   git show "meta:hooks/$hook" > ".git/hooks/$hook"
   chmod +x ".git/hooks/$hook"
 done
-printf 'AGENTS.override.md\nCLAUDE.local.md\n' >> .git/info/exclude
+printf 'AGENTS.override.md\nCLAUDE.local.md\n.agents/skills/upstream-release/\n' >> .git/info/exclude
 .git/hooks/post-checkout
 ```
 
-### エージェント向けの案内ファイル
+### エージェント向けの案内ファイルとスキル
 
-upstream には `AGENTS.md` と `CLAUDE.md` があり、`main` は upstream のまま保つので、そこに fork の案内は書けません。代わりに `post-checkout` hook が、コミットしない案内ファイルを worktree ごとに置きます。
+upstream には `AGENTS.md` と `CLAUDE.md` があり、`main` は upstream のまま保つので、そこに fork の案内や専用スキルは書けません。代わりに `post-checkout` hook が、コミットしないファイルを worktree ごとに置きます。
 
 - `AGENTS.override.md`：Codex 向けです。中身は [`agents-override.md`](./agents-override.md) のコピーです。Codex はこのファイルがあると `AGENTS.md` を自動では読まないので、`AGENTS.md` を読むよう中に書いています
 - `CLAUDE.local.md`：Claude Code 向けです。`@AGENTS.override.md` で上のファイルを読み込みます。upstream の `CLAUDE.md` が `@AGENTS.md` を読み込むので、`AGENTS.md` も自動で読まれます
+- `.agents/skills/upstream-release/SKILL.md`：upstream リリース追従用の fork 専用スキルです。中身は [`skills/upstream-release/SKILL.md`](./skills/upstream-release/SKILL.md) のコピーです。`.claude/skills` は `../.agents/skills` へのシンボリックリンクなので、Claude Code・Codex・Antigravity のいずれからも認識されます
 
 `.git/hooks/` と `.git/info/exclude` は全部の worktree で共有されます。そのため、T3 Code や `git worktree add` で作った worktree にも同じファイルが置かれ、git からは無視されます。
 
 upstream は `vp i` (`prepare`) のたびに `core.hooksPath` を `.vite-hooks/_` に書き換えようとしますが、あらかじめ `.git/hooks` の絶対パスを `core.hooksPath` に設定しておくと `vp` は上書きせずスキップします。upstream の `.vite-hooks/pre-commit` は `.git/hooks/pre-commit` から委譲しています。
 
-hook は、`meta` ブランチにコミットされた `agents-override.md` を毎回読みます。案内を変えるときは `agents-override.md` を編集してコミットします。hook 自体を変えたときは、上の `git show meta:hooks/...` の手順でもう一度コピーします。
+hook は、`meta` ブランチにコミットされた `agents-override.md` や `skills/upstream-release/SKILL.md` を毎回読みます。中身を変えるときは `meta` ブランチ側を編集してコミットします。hook 自体を変えたときは、上の `git show meta:hooks/...` の手順でもう一度コピーします。
 
 ### 開発環境（Nix devshell）
 
@@ -113,6 +114,8 @@ git switch -c carry/<name> <現在のベースのタグ>
 始めたら `series` に 1 行足して、`meta` にコミットします。
 
 ## upstream のリリースに追従する
+
+エージェントに追従作業を任せるときは `upstream-release` skill（[`skills/upstream-release/SKILL.md`](./skills/upstream-release/SKILL.md)）を使います。以下は手動で進めるときのリファレンス手順です。
 
 ### 1. 新しいタグを取る
 
