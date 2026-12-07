@@ -22782,6 +22782,8 @@
   "33c1c64b13b7c2ba": "Edit bot",
   "1f457e2aead14735": "Context rotation",
   "2a9173d5e5f486f2": "Token threshold",
+  "096f494c595b0672": "Idle timeout (minutes)",
+  "ada76e3c89b9df77": "Minimum turns for idle rotation",
   "517327095d4fc523": "Rotate before the prompt cache expires",
   "7f9306118f6d6f0e": "Flush prompt",
   "6c00abafc150c6ad": "Bootstrap prompt"

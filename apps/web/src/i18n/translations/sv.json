@@ -22917,6 +22917,8 @@
   "33c1c64b13b7c2ba": "Redigera bot",
   "1f457e2aead14735": "Kontextrotation",
   "2a9173d5e5f486f2": "Tokentröskel",
+  "096f494c595b0672": "Inaktivitetstid (minuter)",
+  "ada76e3c89b9df77": "Minsta antal turer för rotation vid inaktivitet",
   "517327095d4fc523": "Rotera innan promptcachen löper ut",
   "7f9306118f6d6f0e": "Prompt för överlämning",
   "6c00abafc150c6ad": "Startprompt"
