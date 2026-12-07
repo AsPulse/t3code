@@ -1,5 +1,6 @@
 import {
-  BOT_TASK_TAG,
+  botWorkspaceThreadIndex,
+  classifyBotWorkspaceThread,
   ProjectId,
   type BotEntry,
   type EnvironmentId,
@@ -51,21 +52,19 @@ export function buildBotWorkspaceIndex(
   primaryEnvironmentId: EnvironmentId | null,
 ): BotWorkspaceIndex {
   const workspaces: BotWorkspace[] = [];
-  const projects = new Map<EnvironmentId, Set<ProjectId>>();
-  const residents = new Map<EnvironmentId, Set<ThreadId>>();
+  const projects = new Map<EnvironmentId, ReadonlySet<ProjectId>>();
+  const residents = new Map<EnvironmentId, ReadonlySet<ThreadId>>();
 
   for (const { environmentId, projectSettingsOverrides } of environments) {
+    const threadIndex = botWorkspaceThreadIndex(projectSettingsOverrides);
+    if (threadIndex.projects.size === 0) continue;
+    projects.set(environmentId, threadIndex.projects);
+    residents.set(environmentId, threadIndex.residents);
     for (const [id, entry] of Object.entries(projectSettingsOverrides)) {
       if (!entry.botWorkspace?.enabled) continue;
       const projectId = ProjectId.make(id);
       const bots = [...entry.botWorkspace.bots].sort((left, right) => left.order - right.order);
       workspaces.push({ environmentId, projectId, bots });
-      const projectIds = projects.get(environmentId) ?? new Set<ProjectId>();
-      projectIds.add(projectId);
-      projects.set(environmentId, projectIds);
-      const threadIds = residents.get(environmentId) ?? new Set<ThreadId>();
-      for (const bot of bots) threadIds.add(bot.threadId);
-      residents.set(environmentId, threadIds);
     }
   }
 
@@ -92,9 +91,11 @@ export function buildBotWorkspaceIndex(
 
 export function classifyThread(index: BotWorkspaceIndex, thread: Thread) {
   if (index.workspaces.length === 0) return "work";
-  if (index.residents.get(thread.environmentId)?.has(thread.id)) return "bot";
-  if (index.projects.get(thread.environmentId)?.has(thread.projectId)) return "bot-workspace";
-  return thread.tags?.includes(BOT_TASK_TAG) ? "bot-task" : "work";
+  return classifyBotWorkspaceThread(
+    thread,
+    index.projects.get(thread.environmentId),
+    index.residents.get(thread.environmentId),
+  );
 }
 
 const EMPTY_THREADS: readonly never[] = [];

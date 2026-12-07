@@ -20,6 +20,7 @@ import {
   AuthSessionId,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
+  BOT_TASK_TAG,
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
@@ -27,6 +28,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2OlderSettledThreadsPage,
   OrchestrationV2ThreadFamily,
   OrchestrationV2WorktreeThreadIds,
   EnvironmentId,
@@ -324,8 +326,9 @@ it("sameProvidersIgnoringCheckedAt ignores volatile check stamps but catches rea
     ),
   );
 });
-const ReplayTestLayer = OrchestrationEventStore.layer.pipe(
-  Layer.provideMerge(SqlitePersistence.layerMemory),
+const ReplayTestLayer = Layer.mergeAll(
+  OrchestrationEventStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+  ServerSettings.layerTest({}),
 );
 
 const resumeSkipsUnknownTypes = (scope: "thread" | "shell") =>
@@ -1499,7 +1502,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       shell("idle", "parent", null),
       shell("live", "parent", "running"),
       ...Array.from({ length: 25 }, (_, index) => shell(`recent-${index}`, null, null, 1)),
-      shell("old", null, null, 30),
+      { ...shell("old", null, null, 30), tags: [BOT_TASK_TAG] },
       shell("remote-parent", null, null, 40),
       shell("remote-child-parent", "parent", null),
       // A live grandchild keeps the idle subagent between it and its root.
@@ -1598,7 +1601,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       ],
     );
     assert.deepEqual(withoutOld?.olderSettled?.counts, [
-      { projectId: ProjectId.make("project"), count: 3 },
+      { projectId: ProjectId.make("project"), count: 3, spaces: { work: 2, bots: 1 } },
     ]);
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
@@ -4932,6 +4935,7 @@ it.effect("a session that can only read sees a workflow run but cannot steer it"
 );
 
 const omittableShellTags = [
+  ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads,
   ORCHESTRATION_V2_WS_METHODS.getThreadFamily,
   ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds,
 ] as const;
@@ -4966,6 +4970,8 @@ const seedOmittableShellThread = Effect.fn("test.seedOmittableShellThread")(func
   readonly worktreePath?: string | null;
   readonly archived?: boolean;
   readonly deleted?: boolean;
+  readonly settled?: boolean;
+  readonly tags?: ReadonlyArray<string>;
 }) {
   const sink = yield* EventSink.EventSinkV2;
   const now = DateTime.makeUnsafe("2026-10-23T00:00:00.000Z");
@@ -4993,9 +4999,10 @@ const seedOmittableShellThread = Effect.fn("test.seedOmittableShellThread")(func
     updatedAt: now,
     archivedAt: null,
     deletedAt: null,
-    settledOverride: null,
-    settledAt: null,
+    settledOverride: input.settled ? "settled" : null,
+    settledAt: input.settled ? now : null,
     lastVisitedAt: null,
+    ...(input.tags === undefined ? {} : { tags: input.tags }),
   };
   const events: Array<OrchestrationV2DomainEvent> = [
     {
@@ -5033,6 +5040,11 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
   const sql = yield* SqlClient.SqlClient;
   const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
   const scopes = [AuthOrchestrationReadScope];
+  const projectionError = (cause: unknown) =>
+    new Orchestrator.OrchestratorProjectionError({
+      threadId: ThreadId.make("thread:shell"),
+      cause,
+    });
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
     Layer.fresh(layerConfigSources),
@@ -5046,16 +5058,12 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
     Layer.mock(ServerEnvironment.ServerEnvironment)({}),
     Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
     Layer.mock(ThreadManagement.ThreadManagementService)({
-      readShellSnapshot: (options) => {
-        const projectionError = (cause: unknown) =>
-          new Orchestrator.OrchestratorProjectionError({
-            threadId: ThreadId.make("thread:shell"),
-            cause,
-          });
-        return projections
+      listOlderSettledThreads: (query) =>
+        projections.listOlderSettledThreads(query).pipe(Effect.mapError(projectionError)),
+      readShellSnapshot: (options) =>
+        projections
           .readShellSnapshot(options)
-          .pipe(Effect.mapError(projectionError), Effect.map(Effect.mapError(projectionError)));
-      },
+          .pipe(Effect.mapError(projectionError), Effect.map(Effect.mapError(projectionError))),
     }),
     Layer.succeed(OrchestrationEventStore.OrchestrationEventStore, applicationEvents),
     Layer.succeed(SqlClient.SqlClient, sql),
@@ -5123,6 +5131,54 @@ const layerOmittableShellTest = Layer.mergeAll(
   EventSink.layer.pipe(Layer.provideMerge(Layer.fresh(omittableShellStores))),
   Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
   Layer.mock(ServerBrowser.ServerBrowser)({}),
+);
+
+it.effect("getOlderSettledThreads filters a compact page by space and returns both counts", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:older-compact");
+    const instanceId = ProviderInstanceId.make("codex-older-instance");
+    const botIds = [ThreadId.make("thread:b-bot"), ThreadId.make("thread:c-bot")];
+    yield* seedOmittableShellThread({
+      id: ThreadId.make("thread:a-work"),
+      projectId,
+      instanceId,
+      settled: true,
+    });
+    for (const id of botIds) {
+      yield* seedOmittableShellThread({
+        id,
+        projectId,
+        instanceId,
+        settled: true,
+        tags: [BOT_TASK_TAG],
+      });
+    }
+
+    const call = yield* makeOmittableShellWireCaller();
+    const decode = Schema.decodeUnknownEffect(
+      Schema.toCodecJson(OrchestrationV2OlderSettledThreadsPage),
+    );
+    const args = {
+      before: { settledAt: "2026-10-24T00:00:00.000Z" },
+      space: "bots",
+      compactShell: true,
+      compactIds: true,
+    };
+    const pageWire = yield* call(ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads, {
+      ...args,
+      limit: 2,
+    });
+    assert.include(pageWire, { compactShell: true });
+    assert.property(pageWire, "ids");
+    assert.deepEqual(
+      (yield* decode(pageWire)).threads.map(({ id }) => id),
+      botIds,
+    );
+    const counts = yield* decode(
+      yield* call(ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads, { ...args, limit: 0 }),
+    );
+    assert.deepEqual(counts.counts, [{ projectId, count: 3, spaces: { work: 1, bots: 2 } }]);
+  }).pipe(Effect.provide(Layer.fresh(layerOmittableShellTest)), Effect.scoped),
 );
 
 it.effect(
