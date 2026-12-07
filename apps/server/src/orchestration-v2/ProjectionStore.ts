@@ -33,6 +33,7 @@ import {
   isShownUserMessageItem,
 } from "./modelSwitch.ts";
 import type {
+  BotWorkspaceThreadIndex,
   OrchestrationV2AppThread,
   OrchestrationV2Checkpoint,
   OrchestrationV2CheckpointScope,
@@ -43,6 +44,7 @@ import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2ContextTransfer,
   OrchestrationV2DomainEvent,
+  OrchestrationV2GetOlderSettledThreadsInput,
   OrchestrationV2OlderSettledCount,
   OrchestrationV2OlderSettledCursor,
   OrchestrationV2ProjectedTurnItem,
@@ -62,6 +64,7 @@ import type {
   RunAttemptId,
 } from "@t3tools/contracts";
 import {
+  BOT_TASK_TAG,
   IDLE_COMPACTION_TEXT,
   idleCompactionOf,
   isProviderNativeSubagentThread,
@@ -94,6 +97,7 @@ import {
   NodeId,
   ProjectId,
   ProviderInstanceId,
+  StoredThreadTags,
 } from "@t3tools/contracts";
 import { createOrchestrationV2TurnItemVisibility } from "@t3tools/shared/orchestrationV2Timeline";
 import {
@@ -619,6 +623,7 @@ export interface ActiveShellIndexEntry extends Pick<
   | "pinnedAt"
   | "pinOrderKey"
   | "snoozedUntil"
+  | "tags"
 > {
   /** False only when no run, request, work item, or watch can make the shell live. */
   readonly mayBeLive: boolean;
@@ -644,6 +649,8 @@ export interface OlderSettledThreadsQuery {
   readonly before: OrchestrationV2OlderSettledCursor;
   readonly projectIds?: ReadonlyArray<ProjectId> | undefined;
   readonly limit: number;
+  readonly space?: OrchestrationV2GetOlderSettledThreadsInput["space"];
+  readonly botWorkspace: BotWorkspaceThreadIndex;
 }
 
 export interface OlderSettledThreadsListing {
@@ -1611,6 +1618,7 @@ const encodeForkRunIds = Schema.encodeEffect(forkRunIdsJson);
 const decodeThreadPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJsonSchema),
 );
+const decodeShellIndexTags = Schema.decodeUnknownSync(Schema.fromJsonString(StoredThreadTags));
 const decodeRunPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema),
 );
@@ -11843,6 +11851,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly delegated_from_title: string | null;
         readonly settled_override: string | null;
         readonly settled_at: string | null;
+        readonly tags: string | null;
         readonly pinned_at: string | null;
         readonly pin_order_key: string | null;
         readonly snoozed_until: string | null;
@@ -11861,6 +11870,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${indexedField("$.delegatedFrom.title")} AS delegated_from_title,
           ${indexedField("$.settledOverride")} AS settled_override,
           ${indexedField("$.settledAt")} AS settled_at,
+          CASE WHEN ${indexedField("$.settledOverride")} = 'settled'
+            THEN t.payload_json -> '$.tags' END AS tags,
           ${indexedField("$.pinnedAt")} AS pinned_at,
           ${indexedField("$.pinOrderKey")} AS pin_order_key,
           ${indexedField("$.snoozedUntil")} AS snoozed_until,
@@ -11899,6 +11910,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ? row.settled_override
             : null,
         settledAt: row.settled_at === null ? null : DateTime.makeUnsafe(row.settled_at),
+        ...(row.tags === null ? {} : { tags: decodeShellIndexTags(row.tags) }),
         pinnedAt: row.pinned_at === null ? null : DateTime.makeUnsafe(row.pinned_at),
         pinOrderKey: row.pin_order_key,
         snoozedUntil: row.snoozed_until === null ? null : DateTime.makeUnsafe(row.snoozed_until),
@@ -12018,11 +12030,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
 
     const listOlderSettledThreads: ProjectionStoreV2Shape["listOlderSettledThreads"] = Effect.fn(
       "ProjectionStore.listOlderSettledThreads",
-    )(function* ({ before, projectIds, limit }) {
+    )(function* ({ before, projectIds, limit, space, botWorkspace }) {
+      const threadSpace = sql`CASE
+        WHEN t.thread_id IN ${sql.in([...botWorkspace.residents])} THEN NULL
+        WHEN t.project_id IN ${sql.in([...botWorkspace.projects])} THEN 'bots'
+        WHEN EXISTS (
+          SELECT 1 FROM json_each(t.payload_json, '$.tags') tag WHERE tag.value = ${BOT_TASK_TAG}
+        ) THEN 'bots'
+        ELSE 'work'
+      END`;
       // ISO strings in one format, so string order is time order.
       const older = sql`
         SELECT t.thread_id, t.project_id,
-          json_extract(t.payload_json, '$.settledAt') AS settled_at
+          json_extract(t.payload_json, '$.settledAt') AS settled_at${
+            limit === 0 ? sql`, ${threadSpace} AS space` : sql``
+          }
         FROM orchestration_v2_projection_threads t
         WHERE t.deleted_at IS NULL
           AND t.archived_at IS NULL
@@ -12032,7 +12054,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND json_extract(t.payload_json, '$.settledOverride') = 'settled'
           AND json_extract(t.payload_json, '$.settledAt') IS NOT NULL${
             projectIds === undefined ? sql`` : sql` AND t.project_id IN ${sql.in(projectIds)}`
-          }
+          }${limit !== 0 && space !== undefined ? sql` AND ${threadSpace} = ${space}` : sql``}
       `;
       const belowCursor =
         before.threadId === undefined
@@ -12052,9 +12074,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const countRows =
         limit !== 0
           ? []
-          : yield* sql<{ readonly project_id: string; readonly count: number }>`
+          : yield* sql<{
+              readonly project_id: string;
+              readonly count: number;
+              readonly work: number;
+              readonly bots: number;
+            }>`
               WITH older AS (${older})
-              SELECT older.project_id, COUNT(*) AS count FROM older
+              SELECT older.project_id, COUNT(*) AS count,
+                COUNT(*) FILTER (WHERE older.space = 'work') AS work,
+                COUNT(*) FILTER (WHERE older.space = 'bots') AS bots
+              FROM older
               WHERE ${belowCursor}
               GROUP BY older.project_id
             `;
@@ -12063,6 +12093,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         counts: countRows.map((row) => ({
           projectId: ProjectId.make(row.project_id),
           count: row.count,
+          spaces: { work: row.work, bots: row.bots },
         })),
       };
     }, Effect.mapError(shellSnapshotReadError));
