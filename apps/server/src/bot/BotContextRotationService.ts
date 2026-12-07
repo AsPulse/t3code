@@ -127,13 +127,24 @@ const make = Effect.gen(function* () {
           providerTurnAttemptIds: [run.activeAttemptId],
           providerTurnThreadIds: activeProviderThreadIds,
         });
-        const usage = providerTurns.findLast((turn) => turn.nodeId === run.rootNodeId)?.tokenUsage;
-        if (usage === undefined) return;
+        const turnUsage = providerTurns.findLast(
+          (turn) => turn.nodeId === run.rootNodeId,
+        )?.tokenUsage;
+        // ACP providers such as Antigravity report usage only on the provider thread.
+        const usedTokens =
+          turnUsage?.usedTokens ??
+          records.providerThreads.find((thread) => thread.id === run.providerThreadId)?.contextUsage
+            ?.usedTokens;
+        const cacheExpiresAt = turnUsage?.promptCacheExpiresAt;
 
-        if (config.tokenThreshold === undefined || usage.usedTokens < config.tokenThreshold) {
-          if (!config.rotateBeforeCacheExpires || usage.promptCacheExpiresAt === undefined) return;
+        if (
+          config.tokenThreshold === undefined ||
+          usedTokens === undefined ||
+          usedTokens < config.tokenThreshold
+        ) {
+          if (!config.rotateBeforeCacheExpires || cacheExpiresAt === undefined) return;
           const remaining =
-            Date.parse(usage.promptCacheExpiresAt) - DateTime.toEpochMillis(yield* DateTime.now);
+            Date.parse(cacheExpiresAt) - DateTime.toEpochMillis(yield* DateTime.now);
           if (remaining <= 0) return;
           if (remaining > CACHE_LEAD_MS) {
             yield* Effect.sleep(remaining - CACHE_LEAD_MS);
