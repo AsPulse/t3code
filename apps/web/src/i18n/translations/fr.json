@@ -22887,6 +22887,8 @@
   "33c1c64b13b7c2ba": "Modifier le bot",
   "1f457e2aead14735": "Rotation du contexte",
   "2a9173d5e5f486f2": "Seuil de jetons",
+  "096f494c595b0672": "Délai d’inactivité (minutes)",
+  "ada76e3c89b9df77": "Nombre minimum de tours pour le renouvellement après inactivité",
   "517327095d4fc523": "Renouveler le contexte avant l’expiration du cache du prompt",
   "7f9306118f6d6f0e": "Prompt de passation",
   "6c00abafc150c6ad": "Prompt de démarrage"
