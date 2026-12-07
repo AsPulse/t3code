@@ -1,5 +1,6 @@
 import {
   AuthOrchestrationReadScope,
+  botWorkspaceThreadIndex,
   EnvironmentHttpApi,
   type OrchestrationProjectShell,
 } from "@t3tools/contracts";
@@ -23,6 +24,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import {
   buildBoundedThreadProjection,
   decodeThreadHistoryCursor,
@@ -66,6 +68,7 @@ export const layer = HttpApiBuilder.group(
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
     const projectStore = yield* ProjectStore.ProjectStoreV2;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
 
     const enrichProjectShells = Effect.fn("http.orchestration.enrichProjectShells")(
       (projects: ReadonlyArray<OrchestrationProjectShell>) =>
@@ -99,6 +102,9 @@ export const layer = HttpApiBuilder.group(
           listProjects: projectStore.listShells(),
           latestSequence: applicationEvents.latestApplicationSequence,
           options,
+          botWorkspace: options.omitOlderSettled
+            ? botWorkspaceThreadIndex((yield* serverSettings.getSettings).projectSettingsOverrides)
+            : undefined,
         });
         const projects = yield* enrichProjectShells(snapshot.projects);
         return { ...snapshot, projects, projectIdentities: projectIdentitiesDigest(projects) };

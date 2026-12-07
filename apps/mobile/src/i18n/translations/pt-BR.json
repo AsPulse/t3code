@@ -13526,5 +13526,8 @@
         "other": ["Tentou verificar os servidores MCP ", ["count"], " vezes"]
       }
     ]
-  ]
+  ],
+  "c3cf090269d3a00b": "Atualizando o contexto…",
+  "68a4c7ee3f1a0759": "Não foi possível atualizar o contexto",
+  "8715b6bf7d08a6bb": "Contexto atualizado"
 }

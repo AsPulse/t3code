@@ -1,3 +1,4 @@
+import * as BotRegistry from "./bot/BotRegistryService.ts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { WebSocket } from "@effect/platform-node/NodeWS";
@@ -18,6 +19,7 @@ import {
   AuthSessionId,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
+  BOT_TASK_TAG,
   ORCHESTRATION_PROTOCOL_VERSION,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   EnvironmentId,
@@ -199,8 +201,9 @@ import {
   WS_RPC_SERVER_OPTIONS,
 } from "./ws.ts";
 
-const ReplayTestLayer = OrchestrationEventStore.layer.pipe(
-  Layer.provideMerge(SqlitePersistence.layerMemory),
+const ReplayTestLayer = Layer.mergeAll(
+  OrchestrationEventStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+  ServerSettings.layerTest({}),
 );
 
 const resumeSkipsUnknownTypes = (scope: "thread" | "shell") =>
@@ -728,7 +731,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       shell("idle", "parent", null),
       shell("live", "parent", "running"),
       ...Array.from({ length: 25 }, (_, index) => shell(`recent-${index}`, null, null, 1)),
-      shell("old", null, null, 30),
+      { ...shell("old", null, null, 30), tags: [BOT_TASK_TAG] },
       shell("remote-parent", null, null, 40),
       shell("remote-child-parent", "parent", null),
     ];
@@ -801,7 +804,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
       ["parent", "live", ...recent, "remote-parent", "remote-child-parent"],
     );
     assert.deepEqual(withoutOld?.olderSettled?.counts, [
-      { projectId: ProjectId.make("project"), count: 2 },
+      { projectId: ProjectId.make("project"), count: 2, spaces: { work: 1, bots: 1 } },
     ]);
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
@@ -809,6 +812,7 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
 // Build the production RPC layer; unrelated capabilities fail if this test calls them.
 const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.succeed(BuiltInDrivers.SourceControlDrivers, []),
+  Layer.mock(BotRegistry.BotRegistryService)({}),
   Layer.mock(DocumentText.DocumentText)({}),
   Layer.mock(ServerSecretStore.ServerSecretStore)({}),
   Layer.mock(SecretCheck.SecretCheck)({}),

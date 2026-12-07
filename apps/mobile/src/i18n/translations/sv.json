@@ -13396,5 +13396,8 @@
         "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
       }
     ]
-  ]
+  ],
+  "c3cf090269d3a00b": "Uppdaterar kontext…",
+  "68a4c7ee3f1a0759": "Kontexten kunde inte uppdateras",
+  "8715b6bf7d08a6bb": "Kontexten har uppdaterats"
 }
