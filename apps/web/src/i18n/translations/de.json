@@ -23146,6 +23146,8 @@
   "33c1c64b13b7c2ba": "Bot bearbeiten",
   "1f457e2aead14735": "Kontextrotation",
   "2a9173d5e5f486f2": "Token-Schwelle",
+  "096f494c595b0672": "Leerlaufzeit (Minuten)",
+  "ada76e3c89b9df77": "Mindestanzahl an Gesprächsrunden für die Rotation im Leerlauf",
   "517327095d4fc523": "Vor Ablauf des Prompt-Caches rotieren",
   "7f9306118f6d6f0e": "Prompt für die Übergabe",
   "6c00abafc150c6ad": "Prompt für den Neustart"
