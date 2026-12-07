@@ -2,7 +2,25 @@ import { MessageId, RunId, ScheduledTaskId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { deriveRotationHandoff } from "./BotContextRotation.ts";
+import { deriveRotationHandoff, idleRotationDeadline } from "./BotContextRotation.ts";
+
+describe("idleRotationDeadline", () => {
+  it.each([
+    { name: "only idle time", cacheExpiresAt: undefined, expected: 600_000 },
+    { name: "cache first", cacheExpiresAt: 300_000, expected: 120_000 },
+    { name: "idle first", cacheExpiresAt: 900_000, expected: 600_000 },
+    { name: "expired cache", cacheExpiresAt: 60_000, expected: 600_000 },
+  ])("chooses the deadline with $name", ({ cacheExpiresAt, expected }) => {
+    expect(
+      idleRotationDeadline({
+        config: { idleMinutes: 10, rotateBeforeCacheExpires: cacheExpiresAt !== undefined },
+        completedAt: 0,
+        cacheExpiresAt,
+        now: 60_000,
+      }),
+    ).toBe(expected);
+  });
+});
 
 const flushRunId = RunId.make("flush");
 const run = {
