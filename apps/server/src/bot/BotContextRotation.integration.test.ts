@@ -226,12 +226,27 @@ const fixture = Effect.fn("BotContextRotationTest.fixture")(function* () {
     return yield* orchestrator.getThreadProjection(threadId);
   });
 
+  const reportContextUsage = Effect.fn("BotContextRotationTest.reportContextUsage")(function* (
+    turn: Turn,
+    usedTokens: number,
+  ) {
+    yield* Queue.offer(events, {
+      type: "provider_thread.updated",
+      driver,
+      providerThread: {
+        ...turn.providerThread,
+        contextUsage: { usedTokens, maxTokens: 1_048_576 },
+        updatedAt: yield* DateTime.now,
+      },
+    });
+  });
+
   const takeStart = Effect.fn("BotContextRotationTest.takeStart")(function* () {
     const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
     yield* worker.drain();
     return yield* Queue.take(starts);
   });
-  return { layer, finish, takeStart, cwd };
+  return { layer, finish, reportContextUsage, takeStart, cwd };
 });
 
 const watch = Effect.fn("BotContextRotationTest.watch")(function* (
@@ -374,6 +389,39 @@ it.effect("rotates after a token threshold and starts a queued restart in a fres
       yield* Fiber.join(promoted);
       const started = yield* test.takeStart();
       yield* assertBootstrap(started, next, nextText, flush);
+    }).pipe(Effect.provide(test.layer()));
+  }),
+);
+
+it.effect("rotates on provider thread context usage when the turn reports no token usage", () =>
+  Effect.gen(function* () {
+    const test = yield* fixture();
+    yield* Effect.gen(function* () {
+      const rotation = yield* Rotation.BotContextRotationService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* configure({ tokenThreshold: 100 });
+      yield* create(test.cwd);
+      yield* rotation.start();
+
+      yield* send("Below threshold");
+      const below = yield* test.takeStart();
+      yield* test.reportContextUsage(below, 99);
+      yield* test.finish(below, "Small answer");
+
+      yield* send("At threshold");
+      const at = yield* test.takeStart();
+      assert.equal(at.message.text, "At threshold");
+      const flushDispatched = yield* watchFlush;
+      yield* test.reportContextUsage(at, 100);
+      yield* test.finish(at, "Large answer");
+      yield* Fiber.join(flushDispatched);
+      assert.equal((yield* test.takeStart()).message.text, flushPrompt);
+      assert.deepEqual(
+        (yield* orchestrator.getThreadProjection(threadId)).messages
+          .filter((message) => message.maintenance !== undefined)
+          .map((message) => message.id),
+        [MessageId.make(`bot-rotation:${threadId}:${at.runId}`)],
+      );
     }).pipe(Effect.provide(test.layer()));
   }),
 );
