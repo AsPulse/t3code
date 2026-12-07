@@ -1,5 +1,6 @@
 import type {
   ApplicationStoredEvent,
+  BotWorkspaceThreadIndex,
   OrchestrationProjectShell,
   OrchestrationV2OlderSettledCount,
   OrchestrationV2OlderSettledThreads,
@@ -12,6 +13,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import {
+  classifyBotWorkspaceThread,
   isListedThreadLineage,
   isLiveSubagentShell,
   isOlderSettledThreadShell,
@@ -179,7 +181,7 @@ function buildActiveShellSnapshot(input: {
 
 type ShellTrimRow = Pick<
   OrchestrationV2ThreadShell,
-  "id" | "projectId" | "lineage" | "settledOverride" | "settledAt"
+  "id" | "projectId" | "lineage" | "settledOverride" | "settledAt" | "tags"
 > & { readonly hasRemoteTasks?: boolean };
 
 /**
@@ -198,7 +200,10 @@ interface ShellTrimFacts {
 
 const NEWEST_SETTLED_KEPT = 25;
 
-function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
+function shellTrimFacts(
+  rows: ReadonlyArray<ShellTrimRow>,
+  botWorkspace?: BotWorkspaceThreadIndex,
+): ShellTrimFacts {
   const subagentParentIds = new Set<string>();
   const subagentThreadIds = new Set<string>();
   const remoteTaskParentIds = new Set<string>();
@@ -219,12 +224,23 @@ function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
   settledTimes.sort((left, right) => right - left);
   // With fewer than 25, the oldest one is the cut, so nothing is older.
   const olderSettledBeforeMs = settledTimes[NEWEST_SETTLED_KEPT - 1] ?? settledTimes.at(-1);
-  const counts = new Map<ProjectId, number>();
+  const counts = new Map<
+    ProjectId,
+    { projectId: ProjectId; count: number; spaces: { work: number; bots: number } }
+  >();
   if (olderSettledBeforeMs !== undefined) {
     for (const row of rows) {
-      if (isOlderSettledThreadShell(row, olderSettledBeforeMs)) {
-        counts.set(row.projectId, (counts.get(row.projectId) ?? 0) + 1);
-      }
+      if (!isOlderSettledThreadShell(row, olderSettledBeforeMs)) continue;
+      const count = counts.get(row.projectId) ?? {
+        projectId: row.projectId,
+        count: 0,
+        spaces: { work: 0, bots: 0 },
+      };
+      count.count += 1;
+      const kind = classifyBotWorkspaceThread(row, botWorkspace?.projects, botWorkspace?.residents);
+      if (kind === "work") count.spaces.work += 1;
+      if (kind === "bot-workspace" || kind === "bot-task") count.spaces.bots += 1;
+      counts.set(row.projectId, count);
     }
   }
   return {
@@ -232,7 +248,7 @@ function shellTrimFacts(rows: ReadonlyArray<ShellTrimRow>): ShellTrimFacts {
     subagentThreadIds,
     remoteTaskParentIds,
     olderSettledBeforeMs,
-    olderSettledCounts: Array.from(counts, ([projectId, count]) => ({ projectId, count })),
+    olderSettledCounts: [...counts.values()],
   };
 }
 
@@ -319,11 +335,12 @@ export function omitOlderSettledShells(input: {
   readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
   readonly snapshotSequence: number;
   readonly now: DateTime.Utc;
+  readonly botWorkspace: BotWorkspaceThreadIndex;
 }): {
   readonly threads: ReadonlyArray<OrchestrationV2ThreadShell>;
   readonly olderSettled: OrchestrationV2OlderSettledThreads;
 } {
-  return omitOlderSettledShellsWith(input, shellTrimFacts(input.threads));
+  return omitOlderSettledShellsWith(input, shellTrimFacts(input.threads, input.botWorkspace));
 }
 
 interface ShellSubscriberOptions {
@@ -402,6 +419,7 @@ export const loadSubscriberShellSnapshot = Effect.fn("ShellStream.loadSubscriber
     readonly listProjects: Effect.Effect<ReadonlyArray<OrchestrationProjectShell>, E4>;
     readonly latestSequence: Effect.Effect<number, E5>;
     readonly options: ShellSubscriberOptions;
+    readonly botWorkspace: BotWorkspaceThreadIndex | undefined;
   }) {
     const trims = input.options.omitIdleSubagents || input.options.omitOlderSettled;
     const read = yield* input.sql
@@ -424,7 +442,7 @@ export const loadSubscriberShellSnapshot = Effect.fn("ShellStream.loadSubscriber
       threads: yield* read.decodeThreads,
       snapshotSequence: read.snapshotSequence,
     });
-    const facts = shellTrimFacts(read.index ?? base.threads);
+    const facts = shellTrimFacts(read.index ?? base.threads, input.botWorkspace);
     return {
       snapshot: trimShellSnapshot(base, facts, { ...input.options, now: yield* DateTime.now }),
       subagentThreadIds: facts.subagentThreadIds,

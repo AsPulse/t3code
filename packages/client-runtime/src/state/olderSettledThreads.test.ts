@@ -1,4 +1,5 @@
 import {
+  BOT_TASK_TAG,
   EnvironmentId,
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationV2GetShellSnapshotError,
@@ -19,6 +20,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import {
@@ -137,6 +139,32 @@ it("counts older threads the client does not hold, once", () => {
       ],
     }),
   ).toBe(18);
+});
+
+it("counts only unloaded older threads in the shelf's space", () => {
+  const other = ProjectId.make("project-b");
+  const olderSettled = () => ({
+    ...older,
+    counts: new Map([
+      [project, 400],
+      [other, 2],
+    ]),
+    spaceCounts: new Map([[project, { work: 396, bots: 3 }]]),
+  });
+  expect(
+    unloadedOlderSettledCount({
+      olderSettled,
+      scopes: [{ environmentId, projectIds: null, space: "bots" }],
+      threads: [{ source: row("loaded-task", { settledDay: 10 }), environmentId }],
+    }),
+  ).toBe(2);
+  expect(
+    unloadedOlderSettledCount({
+      olderSettled,
+      scopes: [{ environmentId, projectIds: [project, other], space: "work" }],
+      threads: [],
+    }),
+  ).toBe(398);
 });
 
 describe("wantedOlderSettledPages", () => {
@@ -319,10 +347,53 @@ const shellSnapshot = (input: {
   } as unknown as OrchestrationV2ShellSnapshot);
 
 describe("createOlderSettledThreadAtoms", () => {
+  it.effect("refreshes space counts when an older row gains the bot task tag", () =>
+    Effect.gen(function* () {
+      const { replies, requests, atoms, registry, setShell, until } = yield* makeAtoms();
+      const olderRow = row("older", { settledDay: 10 });
+      const base = Option.getOrThrow(shellSnapshot({ sequence: 3, asOfSequence: 3, count: 1 }));
+      const snapshot = {
+        ...base,
+        threads: [olderRow],
+        olderSettled: {
+          before,
+          asOfSequence: 3,
+          counts: [{ projectId: project, count: 1, spaces: { work: 1, bots: 0 } }],
+        },
+      };
+      const counts = atoms.olderSettledAtom(environmentId);
+      setShell({ snapshot: Option.some(snapshot), generation: 1 });
+      registry.mount(counts);
+      expect(registry.get(counts)?.spaceCounts?.get(project)).toEqual({ work: 1, bots: 0 });
+
+      yield* Queue.offer(
+        replies,
+        Effect.succeed({
+          snapshotSequence: 4,
+          threads: [],
+          counts: [{ projectId: project, count: 1, spaces: { work: 0, bots: 1 } }],
+        }),
+      );
+      setShell({
+        snapshot: Option.some({
+          ...snapshot,
+          snapshotSequence: 4,
+          threads: [{ ...olderRow, tags: [BOT_TASK_TAG] }],
+        }),
+        generation: 1,
+      });
+      yield* TestClock.adjust("500 millis");
+      expect(requests).toEqual([{ before: { settledAt: before }, limit: 0 }]);
+      const updated = yield* until(counts, (value) => value?.spaceCounts?.get(project)?.bots === 1);
+      expect(updated?.spaceCounts?.get(project)).toEqual({ work: 0, bots: 1 });
+      expect(updated?.counts.get(project)).toBe(1);
+    }),
+  );
+
   it.effect("reads pages in order until a short one, and retries a failed page", () =>
     Effect.gen(function* () {
       const { replies, requests, atoms, registry, setShell, until } = yield* makeAtoms();
-      const scope = { environmentId, projectIds: null };
+      const scope = { environmentId, projectIds: null, space: "bots" } as const;
       const snapshot = shellSnapshot({ sequence: 3, asOfSequence: 3, count: 30 });
 
       // A cached shell holds no other environment back: nothing can load yet.
@@ -357,9 +428,10 @@ describe("createOlderSettledThreadAtoms", () => {
       expect(done.status).toBe("ready");
       // The second page continues from the first page's last row.
       expect(requests).toEqual([
-        { before: { settledAt: before }, limit: 25 },
+        { before: { settledAt: before }, space: "bots", limit: 25 },
         {
           before: { settledAt: DateTime.formatIso(full[24]!.settledAt!), threadId: full[24]!.id },
+          space: "bots",
           limit: 25,
         },
       ]);
@@ -385,6 +457,7 @@ describe("createOlderSettledThreadAtoms", () => {
       const retried = yield* until(onePage, (pages) => pages.status === "ready");
       expect(retried.reads).toHaveLength(1);
       expect(retried.frontier).toBeNull();
+      expect(requests.at(-1)).toEqual({ before: { settledAt: before }, space: "bots", limit: 25 });
     }),
   );
 

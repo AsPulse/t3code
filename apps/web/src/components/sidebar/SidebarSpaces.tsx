@@ -43,7 +43,6 @@ export interface SidebarPaneProps {
   readonly pane: SidebarBotMode;
   readonly active: boolean;
   readonly botIndex: BotWorkspaceIndex;
-  readonly allThreads: readonly EnvironmentThreadShell[];
   readonly threads: readonly EnvironmentThreadShell[];
   readonly projectGroups: readonly SidebarProjectSnapshot[];
   readonly navigateToThread: (threadRef: ScopedThreadRef, state?: HistoryState) => Promise<void>;
@@ -225,7 +224,7 @@ export function SidebarSpaces({
       if (isMobile) setOpenMobile(false);
     }),
   );
-  const paneProps = { routeReveal, botIndex, allThreads, projectGroups, navigateToThread };
+  const paneProps = { routeReveal, botIndex, projectGroups, navigateToThread };
 
   return (
     <SidebarFolderDrop>
