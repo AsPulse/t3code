@@ -445,6 +445,7 @@ function useSidebarThreads(input: {
   readonly inboxReturns: ReturnType<typeof createInboxReturnTracker>;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
+  readonly olderSettledSpace: "work" | "bots" | undefined;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -456,7 +457,6 @@ function useSidebarThreads(input: {
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
-  readonly allThreads?: readonly EnvironmentThreadShell[];
 }) {
   const {
     inboxReturns,
@@ -534,6 +534,7 @@ function useSidebarThreads(input: {
     scopes: resolveOlderSettledScopes({
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
+      space: input.olderSettledSpace,
     }),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
@@ -549,9 +550,7 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: olderSettledShelf.unloadedCount(
-      input.allThreads ?? partition.visibleThreads,
-    ),
+    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
   useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
   const {
@@ -589,7 +588,7 @@ function useSidebarThreads(input: {
           };
         });
   const unfolderedActiveThreads =
-    input.allThreads && folderGroups !== null
+    input.olderSettledSpace !== undefined && folderGroups !== null
       ? unfolderedBotFilteredThreads(activeThreads, folderGroups)
       : EMPTY_THREADS;
   const orderedThreads = [
@@ -961,7 +960,6 @@ function SidebarPane({
   pane,
   active,
   botIndex,
-  allThreads,
   threads,
   projectGroups,
   navigateToThread,
@@ -1468,7 +1466,7 @@ function SidebarPane({
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    ...(hasBotWorkspace ? { allThreads } : {}),
+    olderSettledSpace: hasBotWorkspace ? pane : undefined,
     folderGroups:
       boringSidebarEnabled && !botsMode
         ? scopedProjectGroups.length === 0

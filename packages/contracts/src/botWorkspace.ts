@@ -142,6 +142,39 @@ export function botForThread(settings: ServerSettings, threadId: ThreadId): BotE
 
 export const BOT_TASK_TAG = "bot:task";
 export const BOT_QUIET_TAG = "bot:quiet";
+
+export interface BotWorkspaceThreadIndex {
+  readonly projects: ReadonlySet<ProjectId>;
+  readonly residents: ReadonlySet<ThreadId>;
+}
+
+export function botWorkspaceThreadIndex(
+  overrides: ServerSettings["projectSettingsOverrides"],
+): BotWorkspaceThreadIndex {
+  const projects = new Set<ProjectId>();
+  const residents = new Set<ThreadId>();
+  for (const [id, { botWorkspace }] of Object.entries(overrides)) {
+    if (!botWorkspace?.enabled) continue;
+    projects.add(ProjectId.make(id));
+    for (const bot of botWorkspace.bots) residents.add(bot.threadId);
+  }
+  return { projects, residents };
+}
+
+export function classifyBotWorkspaceThread(
+  thread: {
+    readonly id: ThreadId;
+    readonly projectId: ProjectId;
+    readonly tags?: readonly string[] | undefined;
+  },
+  projects: ReadonlySet<ProjectId> | undefined,
+  residents: ReadonlySet<ThreadId> | undefined,
+) {
+  if (residents?.has(thread.id)) return "bot";
+  if (projects?.has(thread.projectId)) return "bot-workspace";
+  return thread.tags?.includes(BOT_TASK_TAG) ? "bot-task" : "work";
+}
+
 const BOT_OWNER_PREFIX = "bot:owner:";
 const decodeThreadId = Schema.decodeUnknownOption(ThreadId);
 

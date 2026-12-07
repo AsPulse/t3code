@@ -43,7 +43,6 @@ export interface SidebarPaneProps {
   readonly pane: SidebarBotMode;
   readonly active: boolean;
   readonly botIndex: BotWorkspaceIndex;
-  readonly allThreads: readonly EnvironmentThreadShell[];
   readonly threads: readonly EnvironmentThreadShell[];
   readonly projectGroups: readonly SidebarProjectSnapshot[];
   readonly navigateToThread: (threadRef: ScopedThreadRef, state?: HistoryState) => Promise<void>;
@@ -235,7 +234,6 @@ export function SidebarSpaces({
       pane={pane}
       active={pane === activePane}
       botIndex={botIndex}
-      allThreads={allThreads}
       threads={pane === "work" ? botPartition.work : botPartition.botTasks}
       projectGroups={projectGroups}
       navigateToThread={navigateToThread}
