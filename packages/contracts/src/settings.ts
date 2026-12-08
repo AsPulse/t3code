@@ -1443,6 +1443,13 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+export const DelegateRuntimeModeOverride = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  model: Schema.optionalKey(TrimmedNonEmptyString),
+  runtimeMode: RuntimeMode,
+});
+export type DelegateRuntimeModeOverride = typeof DelegateRuntimeModeOverride.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1709,6 +1716,9 @@ export const ServerSettings = Schema.Struct({
   mcpServers: McpServers.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   /** Skill names hidden from every agent on this environment. */
   disabledSkills: DisabledSkills.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  delegateRuntimeModeOverrides: ForwardCompatibleOptional(
+    Schema.Array(DelegateRuntimeModeOverride),
+  ),
 });
 export type ServerSettings = typeof ServerSettings.Type;
 
@@ -2350,6 +2360,7 @@ export const ServerSettingsPatch = Schema.Struct({
    */
   mcpServers: Schema.optionalKey(Schema.Record(McpServerName, Schema.NullOr(McpServerConfig))),
   disabledSkills: Schema.optionalKey(DisabledSkills),
+  delegateRuntimeModeOverrides: Schema.optional(Schema.Array(DelegateRuntimeModeOverride)),
 });
 export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 
