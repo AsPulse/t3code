@@ -23,12 +23,5 @@ describe("resolveProjectChipIcon", () => {
     expect(
       resolveProjectChipIcon(project("t3code", { kind: "emoji", emoji: "🚀" }), null, favicon),
     ).toEqual({ kind: "emoji", emoji: "🚀" });
-    expect(
-      resolveProjectChipIcon(
-        project("lucide proj", { kind: "lucide", name: "rocket", color: "emerald" }),
-        null,
-        favicon,
-      ),
-    ).toEqual({ kind: "monogram", text: "LP", color: "emerald" });
   });
 });

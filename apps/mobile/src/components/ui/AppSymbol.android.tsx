@@ -147,8 +147,9 @@ import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
 import IconWorld from "@tabler/icons-react-native/IconWorld";
 import IconX from "@tabler/icons-react-native/IconX";
 import type { AndroidSymbol, SFSymbol, SymbolViewProps } from "expo-symbols";
-import { StyleSheet, View } from "react-native";
 import { withUniwind } from "uniwind";
+import { lucideIconByName } from "../../lib/lucideIconByName";
+import { renderAppSymbolSvg } from "./AppSymbolSvg";
 
 const ANDROID_ICON_BY_SF_SYMBOL = {
   plusminus: IconPlusMinus,
@@ -373,37 +374,25 @@ export type AppSymbolName =
       android: keyof typeof ANDROID_ICON_BY_MATERIAL_NAME;
     };
 
-export type AppSymbolViewProps = Omit<SymbolViewProps, "name"> & { name: AppSymbolName };
+export type AppSymbolViewProps = Omit<SymbolViewProps, "name"> & {
+  name: AppSymbolName | { readonly lucide: string };
+};
 
 export function isAppSymbolName(name: string): name is Extract<AppSymbolName, string> {
   return Object.prototype.hasOwnProperty.call(ANDROID_ICON_BY_SF_SYMBOL, name);
 }
 
 function AppSymbolView(props: AppSymbolViewProps) {
+  if (typeof props.name === "object" && "lucide" in props.name) {
+    return renderAppSymbolSvg(lucideIconByName(props.name.lucide), props);
+  }
   const materialName = typeof props.name === "string" ? undefined : props.name.android;
   const sfSymbol = typeof props.name === "string" ? props.name : props.name.ios;
   const AndroidIcon =
     (materialName ? ANDROID_ICON_BY_MATERIAL_NAME[materialName] : undefined) ??
     (sfSymbol ? SF_ICON_LOOKUP[sfSymbol] : undefined);
 
-  if (!AndroidIcon) {
-    return props.fallback ?? null;
-  }
-
-  // react-native-svg applies style.transform to its inner path around (0,0), so a
-  // rotated icon draws outside its box. Transform a wrapping View instead.
-  const transformed = StyleSheet.flatten(props.style)?.transform !== undefined;
-  const icon = (
-    <AndroidIcon
-      accessibilityLabel={props.accessibilityLabel}
-      color={props.tintColor}
-      size={props.size}
-      strokeWidth={2}
-      style={transformed ? undefined : props.style}
-      testID={props.testID}
-    />
-  );
-  return transformed ? <View style={props.style}>{icon}</View> : icon;
+  return renderAppSymbolSvg(AndroidIcon, props);
 }
 
 export const SymbolView = withUniwind(AppSymbolView);
