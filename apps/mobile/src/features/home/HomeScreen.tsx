@@ -5,6 +5,13 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import {
+  classifyThread,
+  resolveBotMove,
+  type BotWorkspaceIndex,
+} from "@t3tools/client-runtime/state/bot-workspace";
+import type { ThreadListSpace } from "../../state/botWorkspace";
+import { BotListHeader } from "../threads/ResidentBots";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -140,6 +147,10 @@ interface HomeScreenProps {
     next: ThreadSelectionState | ((current: ThreadSelectionState) => ThreadSelectionState),
   ) => void;
   readonly onHasSelectableThreadsChange?: (hasSelectableThreads: boolean) => void;
+  readonly space: ThreadListSpace;
+  readonly botIndex: BotWorkspaceIndex;
+  readonly filterProjects: ReadonlyArray<EnvironmentProject>;
+  readonly onSetBotTask: (thread: EnvironmentThreadShell, tagged: boolean) => Promise<boolean>;
   readonly bulkActions: BulkThreadListHandlers;
   readonly onOpenThread: OpenThread;
   readonly projects: ReadonlyArray<EnvironmentProject>;
@@ -229,13 +240,16 @@ function renderHomeScrollView(props: ScrollViewProps) {
 }
 
 export function HomeScreen(props: HomeScreenProps) {
+  const bots = props.space === "bots";
+  const tab = bots ? "bots" : "threads";
+  const hasResidents = bots && props.botIndex.workspaces.some(({ bots }) => bots.length > 0);
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const workspace = useWorkspaceTabControls();
-  const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
-  const [initialScrollOffset] = useState(() => workspace?.getScrollOffset("threads") ?? 0);
+  const threadsTab = useWorkspaceTabsSelector((state) => state.tabs[tab]);
+  const [initialScrollOffset] = useState(() => workspace?.getScrollOffset(tab) ?? 0);
   const primaryColumn = use(NativePrimaryColumnContext);
   const sidebarSurface = usePaneRole() === "sidebar" && primaryColumn !== null;
   const contentBackground = sidebarSurface ? "bg-drawer" : "bg-screen";
@@ -338,7 +352,7 @@ export function HomeScreen(props: HomeScreenProps) {
     onFabScroll?.(event);
     if (workspace)
       workspace.recordScrollOffset(
-        "threads",
+        tab,
         Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
       );
     clearTimeout(activationTimerRef.current);
@@ -359,18 +373,18 @@ export function HomeScreen(props: HomeScreenProps) {
     onScrollBeginDrag: handleScrollBeginDrag,
   });
 
-  const { projects, selectedEnvironmentId, projectGroupingMode } = props;
+  const { filterProjects, selectedEnvironmentId, projectGroupingMode } = props;
   const projectScopes = useMemo(
     () =>
       buildHomeProjectScopes(
         {
-          projects,
+          projects: filterProjects,
           environmentId: selectedEnvironmentId,
           projectGroupingMode,
         },
         m,
       ),
-    [projects, selectedEnvironmentId, projectGroupingMode, m],
+    [filterProjects, selectedEnvironmentId, projectGroupingMode, m],
   );
   const projectIconFallbacksByKey = useMemo(
     () => homeProjectIconFallbacksByKey(projectScopes),
@@ -463,7 +477,7 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleShowAll: toggleProjectFolderShowAll,
     resolveNewThreadProject,
   } = useThreadListProjectFolders({
-    enabled: boringSidebarEnabled,
+    enabled: !bots && boringSidebarEnabled,
     projectScopes,
     threads: props.threads,
     filterScope: v2ScopedProjectGroup,
@@ -494,7 +508,9 @@ export function HomeScreen(props: HomeScreenProps) {
     items: threadListV2Items,
     contentOnlyThreadKeys,
     olderSettledShelf,
+    botTaskCount,
   } = useThreadListV2({
+    ...(props.botIndex.workspaces.length > 0 ? { space: props.space } : {}),
     threads: props.threads,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
@@ -567,11 +583,13 @@ export function HomeScreen(props: HomeScreenProps) {
   });
   const homeListItems = insertThreadListShelfSpacer(threadListV2Items);
   const hasAnyThreads =
+    hasResidents ||
     props.threads.some((thread) => thread.archivedAt === null) ||
     props.pendingTasks.length > 0 ||
     threadListV2Layout.settledCount > 0 ||
-    (boringSidebarEnabled &&
-      (props.projects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
+    (!bots &&
+      boringSidebarEnabled &&
+      (filterProjects.some((project) => project.pinnedAt != null && project.archivedAt == null) ||
         v2ScopedProjectGroup !== null ||
         (threadListV2Layout.projectFolders?.length ?? 0) > 0));
   const listPaddingBottom = Math.max(
@@ -584,7 +602,8 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const shelfAnchor = useThreadListShelfAnchor({
     listRef,
-    listMounted: hasAnyThreads && (Platform.OS !== "android" || threadListV2Items.length > 0),
+    listMounted:
+      hasAnyThreads && (Platform.OS !== "android" || hasResidents || threadListV2Items.length > 0),
     estimatedItemSize: ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT,
     nativeTopInset: Platform.OS === "ios" ? contentTopInset : 0,
     paddingBottom: listPaddingBottom,
@@ -719,9 +738,20 @@ export function HomeScreen(props: HomeScreenProps) {
         onStartMultiSelect={startSelection}
         onToggleMultiSelect={toggleSelection}
         fullSwipeWidth={fullSwipeWidth}
-        onNewThreadOnBranch={props.onNewThreadOnBranch}
+        onNewThreadOnBranch={
+          props.botIndex.projects.get(thread.environmentId)?.has(thread.projectId)
+            ? undefined
+            : props.onNewThreadOnBranch
+        }
+        botMove={
+          props.botIndex.workspaces.length > 0 && pinningEnvironmentIds.has(thread.environmentId)
+            ? resolveBotMove(bots, classifyThread(props.botIndex, thread))
+            : null
+        }
+        onSetBotTask={props.onSetBotTask}
         thread={thread}
         variant={item.item.variant}
+        indentFolder={!bots}
         hasQueuedMessages={item.hasQueuedMessages}
         snoozed={item.item.snoozed}
         pinned={item.item.pinned}
@@ -796,6 +826,7 @@ export function HomeScreen(props: HomeScreenProps) {
 
   // extraData changes invalidate every visible row; put reorder support and the minute clock on items to limit updates.
   const v2ExtraData = {
+    botIndex: props.botIndex,
     snoozeMenuLocale,
     activeNewTask,
     projectByKey,
@@ -841,7 +872,7 @@ export function HomeScreen(props: HomeScreenProps) {
     />
   );
 
-  if (!hasAnyThreads) {
+  if (!hasAnyThreads && (!bots || !props.catalogState.hasReadyEnvironment)) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface={sidebarSurface ? "drawer" : "screen"}>
@@ -895,7 +926,18 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
-      {Platform.OS === "ios" && workspace ? (
+      {bots ? (
+        <BotListHeader
+          index={props.botIndex}
+          environmentLabelsById={environmentLabelsById}
+          machineByEnvironmentId={machineByEnvironmentId}
+          visible={props.visible}
+          now={now}
+          taskCount={botTaskCount}
+          onOpen={({ environmentId, threadId }) => props.onOpenThread({ environmentId, threadId })}
+        />
+      ) : null}
+      {Platform.OS === "ios" && workspace && !bots ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
           environments={props.environments}
@@ -950,6 +992,12 @@ export function HomeScreen(props: HomeScreenProps) {
         detail={gt`Choose another project or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
+    ) : bots ? (
+      <EmptyState
+        title={gt`No bot tasks yet`}
+        detail={gt`Tasks created by bots appear here.`}
+        variant={Platform.OS === "android" ? "plain" : undefined}
+      />
     ) : selectedEnvironmentLabel ? (
       <EmptyState
         title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
@@ -964,7 +1012,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  if (Platform.OS === "android" && threadListV2Items.length === 0) {
+  if (Platform.OS === "android" && !hasResidents && threadListV2Items.length === 0) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">
@@ -1031,7 +1079,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     />
                   ) : null
                 }
-                ListEmptyComponent={v2ListEmpty}
+                ListEmptyComponent={hasResidents && !hasSearchQuery ? null : v2ListEmpty}
                 style={{ flex: 1 }}
                 automaticallyAdjustsScrollIndicatorInsets={Platform.OS === "ios"}
                 contentInsetAdjustmentBehavior="never"

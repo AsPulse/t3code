@@ -1,7 +1,6 @@
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
-  buildBotWorkspaceIndex,
+  buildBotWorkspaceIndexFromServerConfigs,
   type BotWorkspaceIndex,
 } from "@t3tools/client-runtime/state/bot-workspace";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -75,21 +74,11 @@ export function openBotWorkspaceSettings(
   }
 }
 
-function indexFromConfigs(
-  configs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>,
-  primary: EnvironmentId | null,
-) {
-  return buildBotWorkspaceIndex(
-    Array.from(configs, ([environmentId, config]) => ({
-      environmentId,
-      projectSettingsOverrides: config.settings.projectSettingsOverrides,
-    })),
-    primary,
-  );
-}
-
 const botWorkspaceIndexAtom = Atom.make((get) =>
-  indexFromConfigs(get(environmentPresentations.serverConfigsAtom), get(primaryEnvironmentIdAtom)),
+  buildBotWorkspaceIndexFromServerConfigs(
+    get(environmentPresentations.serverConfigsAtom),
+    get(primaryEnvironmentIdAtom),
+  ),
 ).pipe(Atom.withLabel("web-bot-workspace-index"));
 
 export function unfolderedBotFilteredThreads(
@@ -112,7 +101,7 @@ export function unfolderedBotFilteredThreads(
 }
 
 export function useBotWorkspaceIndex() {
-  return indexFromConfigs(useServerConfigs(), usePrimaryEnvironmentId());
+  return buildBotWorkspaceIndexFromServerConfigs(useServerConfigs(), usePrimaryEnvironmentId());
 }
 
 const botThreadRef = (primary: NonNullable<ReturnType<typeof useBotWorkspaceIndex>["primary"]>) =>
