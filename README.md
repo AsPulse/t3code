@@ -11,7 +11,7 @@
 | `main` | upstream の `main` をそのまま追う。自分のコミットは載せない | 永続 |
 | `carry/<name>` | 自分専用で持ち続ける機能。1 機能につき 1 本 | upstream に同等機能が入るまで |
 | `upstream-pr/<name>` | upstream に PR を出している修正。取り込まれたら消す | PR が閉じるまで |
-| `meta` | このブランチ。運用文書、`series`、開発用 `flake.nix` | 永続 |
+| `meta` | このブランチ。運用文書、`series`、開発用 `flake.nix`、ローカルビルド用スクリプト | 永続 |
 
 リリース用の統合ブランチは作りません。upstream のタグに `series` のブランチを全部 merge したコミットへ `aspulse-<tag>` タグ（例: `aspulse-v0.1.13`）を打ち、そのまま push します。古いタグはロールバック用に残します。
 
@@ -220,6 +220,31 @@ Mac にインストールするには `--install` を付けます。起動中の
 ```sh
 ditto -x -k "<zip>" /Applications
 ```
+
+## Android の APK をローカルで作る
+
+NixOS の x86_64 マシンで、fork の checkout から `android` devshell に入ります。`<meta-worktree>` は `meta` の worktree のパスです。Android SDK は数 GB あり、unfree パッケージを含みます。この devshell では SDK ライセンスに同意済みとして扱います。
+
+```sh
+nix develop path:<meta-worktree>#android
+build-android.sh <ref>
+```
+
+`<ref>` には Android パッケージ上書きのパッチを含む `aspulse-*` タグ、ローカルブランチ、コミット SHA を指定できます。ローカルで組み立てた detached HEAD なら `build-android.sh HEAD` でビルドできます。APK の絶対パスは実行の最後に表示されます。既定の出力先は `~/.cache/t3code-fork-build/android/apks/` です。`XDG_CACHE_HOME` を設定するとその配下に出力します。
+
+署名鍵 `keystore.p12` と `password` は初回に `~/.local/share/t3code-fork-build/android/` に作ります。`XDG_DATA_HOME` を設定している場合はその配下です。両方をバックアップしてください。鍵を失うと上書きインストールができません。既存アプリをアンインストールして入れ直すと、アプリ内のデータと環境のペアリングが消えます。
+
+Tailscale 経由でインストールするには、端末の「開発者向けオプション → ワイヤレスデバッグ」で「ペア設定コードによるデバイスのペア設定」を開きます。ペアリング画面のポートと、ワイヤレスデバッグのメイン画面に出る接続用ポートをそれぞれ指定します。
+
+```sh
+adb pair <端末のTailscale-IP>:<ペアリング用ポート>
+adb connect <端末のTailscale-IP>:<接続用ポート>
+build-android.sh <ref> --install
+```
+
+作成済みの APK は `adb install -r <apk>` でインストールできます。アプリ ID は `dev.aspulse.t3code` なので、Play 版と並べてインストールできます。名前とアイコンは Play 版と同じです。両方を入れた状態で `t3code` リンクを開くと、アプリの選択画面が出ます。
+
+プッシュ通知、T3 Connect、OTA 更新、クラッシュレポートは無効です。この APK はローカル専用です。T3 Code の商標を含むため、配布しないでください。[TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)
 
 ## upstream に同等の機能が入ったとき
 

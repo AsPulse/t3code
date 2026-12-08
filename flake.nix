@@ -163,34 +163,85 @@
           withWebkit = false;
           withFfmpeg = false;
         };
+
+        nodePackages = [ pkgs.nodejs_26 pnpm vp ];
+        nodeEnv = {
+          # packageManager との差異で未 patch の pnpm ネイティブバイナリを自動ダウンロードするのを防ぐ。
+          npm_config_manage_package_manager_versions = "false";
+        };
+
+        androidPkgs = import nixpkgs {
+          inherit system;
+          config = {
+            allowUnfree = true;
+            android_sdk.accept_license = true;
+          };
+        };
+        androidBuildToolsVersion = "37.0.0";
+        androidNdkVersion = "27.1.12297006";
+        androidSdk = androidPkgs.androidenv.composeAndroidPackages {
+          platformVersions = [ "37.0" ];
+          # react-native-menu inherits AGP's default Build Tools version.
+          buildToolsVersions = [ androidBuildToolsVersion "36.0.0" ];
+          includeNDK = true;
+          ndkVersions = [ androidNdkVersion ];
+          cmakeVersions = [ "3.22.1" ];
+          includeEmulator = false;
+          includeSystemImages = false;
+          includeSources = false;
+        };
+        androidHome = "${androidSdk.androidsdk}/libexec/android-sdk";
+        androidBuildTools = "${androidHome}/build-tools/${androidBuildToolsVersion}";
       in
       {
-        devShells.default = pkgs.mkShell {
-          name = "t3code";
+        devShells = {
+          default = pkgs.mkShell {
+            name = "t3code";
 
-          packages = [
-            pkgs.nodejs_26
-            pnpm
-            vp
-            pkgs.cargo
-            pkgs.rustc
-            pkgs.python3
-            pkgs.pkg-config
-          ]
-          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-            pkgs.libsecret
-          ];
+            packages = nodePackages ++ [
+              pkgs.cargo
+              pkgs.rustc
+              pkgs.python3
+              pkgs.pkg-config
+            ]
+            ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              pkgs.libsecret
+            ];
 
-          env = {
-            # packageManager との差異で未 patch の pnpm ネイティブバイナリを自動ダウンロードするのを防ぐ。
-            npm_config_manage_package_manager_versions = "false";
-          }
-          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            # Vitest Browser Mode (Playwright) は NixOS で素のダウンロードバイナリが動かないため、
-            # nixpkgs 側で patchelf 済みの Chromium を使う。
-            PLAYWRIGHT_BROWSERS_PATH = "${playwrightBrowsers}";
-            PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
-            PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
+            env = nodeEnv
+            // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              # Vitest Browser Mode (Playwright) は NixOS で素のダウンロードバイナリが動かないため、
+              # nixpkgs 側で patchelf 済みの Chromium を使う。
+              PLAYWRIGHT_BROWSERS_PATH = "${playwrightBrowsers}";
+              PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+              PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "1";
+            };
+          };
+        } // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          android = androidPkgs.mkShell {
+            name = "t3code-android";
+            packages = nodePackages ++ [
+              androidPkgs.jdk17
+              androidSdk.androidsdk
+              pkgs.git
+              pkgs.openssl
+              pkgs.util-linux
+              (pkgs.writeShellScriptBin "build-android.sh" ''
+                exec ${pkgs.bash}/bin/bash ${./scripts/build-android.sh} "$@"
+              '')
+            ];
+
+            env = nodeEnv // {
+              ANDROID_HOME = androidHome;
+              ANDROID_SDK_ROOT = androidHome;
+              ANDROID_NDK_ROOT = "${androidHome}/ndk/${androidNdkVersion}";
+              JAVA_HOME = androidPkgs.jdk17.home;
+              GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidBuildTools}/aapt2";
+            };
+
+            shellHook = ''
+              export PATH="${androidBuildTools}:$PATH"
+            '';
           };
         };
       }
