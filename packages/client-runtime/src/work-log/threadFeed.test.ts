@@ -3498,3 +3498,55 @@ it.each(["hideAll", "hideSuccessful"] as const)(
     expect(legacyCollapsed.some((row) => row.type === "run-fold")).toBe(false);
   },
 );
+
+it("folds the maintenance transcript in the mobile feed", () => {
+  const feed = buildThreadFeed([
+    projected({ ...userMessage(), maintenance: "bot_context_rotation", text: "Save handoff" }, 0),
+    projected(
+      {
+        ...command(),
+        deferredWork: {
+          cursor: "rotation-work",
+          itemCount: 2,
+          lastOrdinal: 1,
+          deferredTurn: true,
+        },
+      },
+      1,
+    ),
+    projected({ ...assistantMessage(), text: "Saved handoff" }, 2),
+  ]);
+  const startedAt = "2026-06-20T00:00:00.000Z";
+  for (const [status, label] of [
+    ["running", "Refreshing context…"],
+    ["failed", "Context refresh failed"],
+  ] as const) {
+    const rows = deriveThreadFeedPresentation(
+      feed,
+      { runId, status, startedAt, completedAt: status === "failed" ? startedAt : null },
+      new Set(),
+    );
+    const fold = rows.find((entry) => entry.type === "run-fold");
+    expect(fold).toMatchObject({ label });
+    expect(fold).not.toHaveProperty("maintenanceTime");
+  }
+  const collapsed = deriveThreadFeedPresentation(feed, null, new Set());
+  expect(collapsed).toMatchObject([
+    {
+      type: "run-fold",
+      label: "Context refreshed",
+      maintenanceTime: true,
+      expanded: false,
+      deferredWorkItemIds: ["item-command"],
+    },
+  ]);
+  const expanded = deriveThreadFeedPresentation(feed, null, new Set([runId]));
+  expect(expanded.map((entry) => entry.type)).toEqual([
+    "run-fold",
+    "message",
+    "activity-group",
+    "message",
+  ]);
+  expect(expanded[1]).toMatchObject({ message: { text: "Save handoff" } });
+  expect(expanded[3]).toMatchObject({ message: { text: "Saved handoff" } });
+});

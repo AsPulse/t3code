@@ -1,5 +1,6 @@
+import { classifyThread } from "@t3tools/client-runtime/state/bot-workspace";
 import type { NavigationState } from "@react-navigation/native";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Linking from "expo-linking";
 import { AppState, Dimensions, Platform } from "react-native";
 
@@ -18,6 +19,8 @@ import { rootStackState, type RootStackNavigation } from "../../../lib/root-stac
 import { workspaceRoutesOf } from "../workspace-overlay-routes";
 import type { ThreadWorkGroupScrollPosition } from "../../threads/thread-feed-scroll-position";
 import type { WorkspaceSelections } from "../../../persistence/mobile-preferences";
+import { botWorkspaceIndexAtom } from "../../../state/botWorkspace";
+import type { ThreadListTab } from "./workspace-tabs-state";
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { environmentPresentations } from "../../../state/presentation";
 import { environmentShell } from "../../../state/shell";
@@ -145,10 +148,31 @@ function environmentRemoved(environmentId: string) {
   );
 }
 
+export function workspaceThreadListTab(
+  environmentParam: string | readonly string[] | undefined,
+  threadParam: string | readonly string[] | undefined,
+): ThreadListTab {
+  const environment =
+    typeof environmentParam === "string" ? environmentParam : environmentParam?.[0];
+  const id = typeof threadParam === "string" ? threadParam : threadParam?.[0];
+  if (!environment || !id) return "threads";
+  const environmentId = EnvironmentId.make(environment);
+  const threadId = ThreadId.make(id);
+  const index = appAtomRegistry.get(botWorkspaceIndexAtom);
+  if (index.workspaces.length === 0) return "threads";
+  const thread = appAtomRegistry
+    .get(environmentThreadShells.environmentThreadIndexAtom(environmentId))
+    .get(threadId);
+  if (thread)
+    return classifyThread(index, { ...thread, environmentId }) === "work" ? "threads" : "bots";
+  return index.residents.get(environmentId)?.has(threadId) ? "bots" : "threads";
+}
+
 /** Reads what `rememberedThreadReopens` decides from: the shell rows and the removals it applied. */
 export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
-  thread: (selection) => {
+  thread: (selection, tab) => {
     if (environmentRemoved(selection.environmentId)) return false;
+    if (workspaceThreadListTab(selection.environmentId, selection.threadId) !== tab) return false;
     const environmentId = selection.environmentId as EnvironmentId;
     const threadId = selection.threadId as ThreadId;
     return rememberedThreadReopens({
@@ -240,7 +264,8 @@ export async function launchWorkspaceURL(): Promise<string | null> {
     );
   }
   await metrics;
-  if (!thread || !workspaceHasColumns() || !workspaceSelectionCheck.thread(thread)) return null;
+  if (!thread || !workspaceHasColumns() || !workspaceSelectionCheck.thread(thread, "threads"))
+    return null;
   markWorkspaceThreadReopened(thread);
   // createURL runs encodeURI over its path, which would encode each segment a second time.
   return `${Linking.createURL("/")}threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.threadId)}`;
