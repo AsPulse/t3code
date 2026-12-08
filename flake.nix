@@ -20,15 +20,15 @@
         # nix-direnv は flake.nix と flake.lock の変更だけを監視するので、ピン留めはここに置く。
         pins = {
           pnpm = {
-            version = "12.14.0";
+            version = "12.26.0";
             targets = {
               x86_64-linux = {
                 pkg = "linux-x64";
-                hash = "sha256-HemO0uliEROwiHsGMitGHvud9z2RP8HRUQObELcRekE=";
+                hash = "sha256-Zy9oQsxn8hQbHUUvRW2NyyYtCR5Gca+qPGEmZ4BuVM4=";
               };
               aarch64-darwin = {
                 pkg = "darwin-arm64";
-                hash = "sha256-BhNpIMnMytT2FbsIDgVNmsCG/t/DJJe9h6iSt6RYb28=";
+                hash = "sha256-5M85mVHWFm6YQ79QwHqROcW1968CPfzxgbaJgJwPjDo=";
               };
             };
           };
