@@ -13941,5 +13941,15 @@
   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
   "3b4425712658dc07": "Erlaube T3 Code in den Einstellungen, Fotos hinzuzufügen.",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
-  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung."
+  "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
+  "bfdf8db2738570cb": "Delegierung",
+  "d8116f5e5b16f329": "Berechtigungen für delegierte Aufgaben",
+  "0113f1438f131a82": "Subagent",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "Überschreibt die Berechtigungen für delegierte Aufgaben je Anbieter und Modell. Ein Modus, den der delegierende Agent ausdrücklich anfordert, hat Vorrang.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "Berechtigungen",
+  "84fc1036293dd1e9": "Remove override"
 }
