@@ -13948,5 +13948,15 @@
   "ee904ce2d9eb12e8": "Impossible de charger cette image.",
   "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "bfdf8db2738570cb": "délégation",
+  "d8116f5e5b16f329": "autorisations des tâches déléguées",
+  "0113f1438f131a82": "sous-agent",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "Remplace les autorisations des tâches déléguées pour chaque fournisseur et modèle. Le mode explicitement demandé par l’agent qui délègue est prioritaire.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "Autorisations",
+  "84fc1036293dd1e9": "Remove override"
 }
