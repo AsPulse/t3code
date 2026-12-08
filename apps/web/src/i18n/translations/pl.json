@@ -24719,5 +24719,6 @@
   "ada76e3c89b9df77": "Minimalna liczba tur do rotacji po okresie bezczynności",
   "517327095d4fc523": "Odśwież kontekst przed wygaśnięciem cache promptów",
   "7f9306118f6d6f0e": "Polecenie podsumowania",
-  "6c00abafc150c6ad": "Polecenie startowe"
+  "6c00abafc150c6ad": "Polecenie startowe",
+  "9970aecc5b28316d": "Polecenie inicjalizacji"
 }

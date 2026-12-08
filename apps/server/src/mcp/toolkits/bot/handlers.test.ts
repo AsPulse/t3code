@@ -100,13 +100,25 @@ it.effect("enables a workspace, creates a resident, lists it and removes its reg
       .pipe(Stream.unwrap, Stream.runCollect);
     expect(set.at(-1)?.result).toEqual({ projectId, enabled: true, bots: [] });
 
+    const contextRotation = {
+      enabled: true,
+      flushPrompt: "Save a handoff",
+      bootstrapPrompt: "Read the handoff",
+      bootstrapCommand: "node scripts/bootstrap.mjs",
+    };
     const created = yield* toolkit
-      .handle("t3_bot_upsert", { projectId, name: "MCP resident", role: "primary" })
+      .handle("t3_bot_upsert", {
+        projectId,
+        name: "MCP resident",
+        role: "primary",
+        contextRotation,
+      })
       .pipe(Stream.unwrap, Stream.runCollect);
     const state = created.at(-1)?.result;
     if (!state || !("bots" in state) || !state.bots[0])
       return yield* Effect.die("Missing registered bot.");
     const resident = state.bots[0];
+    expect(resident.contextRotation).toEqual(contextRotation);
     expect(yield* threads.getThreadShell(resident.threadId)).toMatchObject({
       title: "MCP resident",
       projectId,

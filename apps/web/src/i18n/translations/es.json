@@ -23076,5 +23076,6 @@
   "ada76e3c89b9df77": "Mínimo de turnos para rotar en inactividad",
   "517327095d4fc523": "Rotar antes de que caduque la caché del prompt",
   "7f9306118f6d6f0e": "Prompt de traspaso",
-  "6c00abafc150c6ad": "Prompt de arranque"
+  "6c00abafc150c6ad": "Prompt de arranque",
+  "9970aecc5b28316d": "Comando de arranque"
 }
