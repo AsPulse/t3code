@@ -234,7 +234,18 @@ build-android.sh <ref>
 
 署名鍵 `keystore.p12` と `password` は初回に `~/.local/share/t3code-fork-build/android/` に作ります。`XDG_DATA_HOME` を設定している場合はその配下です。両方をバックアップしてください。鍵を失うと上書きインストールができません。既存アプリをアンインストールして入れ直すと、アプリ内のデータと環境のペアリングが消えます。
 
-Tailscale 経由でインストールするには、端末の「開発者向けオプション → ワイヤレスデバッグ」で「ペア設定コードによるデバイスのペア設定」を開きます。ペアリング画面のポートと、ワイヤレスデバッグのメイン画面に出る接続用ポートをそれぞれ指定します。
+端末には Tailscale の Taildrop で送るか、adb でインストールします。
+
+`--send <host>` を付けると、署名した APK を Taildrop で送ります。`<host>` は端末の Tailscale 上のホスト名です。一般ユーザーで送るには、最初に一度だけ自分を tailscaled の operator にします。設定しないと `Access denied: file access denied` で失敗します。
+
+```sh
+sudo tailscale set --operator="$USER"
+build-android.sh <ref> --send <host>
+```
+
+端末で Taildrop の通知かファイルアプリから APK をタップし、提供元不明のアプリのインストールを許可します。作成済みの APK は `tailscale file cp <apk> <host>:` で送れます。
+
+Xiaomi (HyperOS) では、adb でインストールするには開発者向けオプションの「USB 経由でインストール」をオンにする必要があり、それには Xiaomi アカウントへのログインが要ります。ログインしない場合は Taildrop を使います。Tailscale 経由で adb を使うには、端末の「開発者向けオプション → ワイヤレスデバッグ」で「ペア設定コードによるデバイスのペア設定」を開きます。ペアリング画面のポートと、ワイヤレスデバッグのメイン画面に出る接続用ポートをそれぞれ指定します。
 
 ```sh
 adb pair <端末のTailscale-IP>:<ペアリング用ポート>
@@ -242,7 +253,9 @@ adb connect <端末のTailscale-IP>:<接続用ポート>
 build-android.sh <ref> --install
 ```
 
-作成済みの APK は `adb install -r <apk>` でインストールできます。アプリ ID は `dev.aspulse.t3code` なので、Play 版と並べてインストールできます。名前とアイコンは Play 版と同じです。両方を入れた状態で `t3code` リンクを開くと、アプリの選択画面が出ます。
+作成済みの APK は `adb install -r <apk>` でインストールできます。
+
+同じ署名鍵の APK を入れると上書き更新になり、登録した環境は残ります。アプリ ID は `dev.aspulse.t3code` なので、Play 版と並べてインストールできます。Play 版とは別のアプリなのでデータは引き継げず、初回は各環境をペアリングし直します。名前とアイコンは Play 版と同じです。両方を入れた状態で `t3code` リンクを開くと、アプリの選択画面が出ます。
 
 プッシュ通知、T3 Connect、OTA 更新、クラッシュレポートは無効です。この APK はローカル専用です。T3 Code の商標を含むため、配布しないでください。[TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)
 

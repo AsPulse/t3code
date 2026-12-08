@@ -67,10 +67,27 @@ sign_apk() {
 }
 
 main() {
-  if [[ $# -lt 1 || $# -gt 2 || "${1:-}" == -* || ( $# -eq 2 && "${2}" != --install ) ]]; then
-    printf 'Usage: build-android.sh <ref> [--install]\n' >&2
+  local ref="${1:-}" install=false send_host=
+  if [[ -z "$ref" || "$ref" == -* ]]; then
+    printf 'Usage: build-android.sh <ref> [--install] [--send <host>]\n' >&2
     return 2
   fi
+  shift
+  while (($#)); do
+    case "$1" in
+      --install) install=true ;;
+      --send)
+        if [[ -z "${2:-}" || "$2" == -* ]]; then
+          printf 'Missing host for --send.\n' >&2
+          return 2
+        fi
+        send_host="$2"
+        shift
+        ;;
+      *) printf 'Unknown option: %s\n' "$1" >&2; return 2 ;;
+    esac
+    shift
+  done
   if [[ -z "${ANDROID_HOME:-}" || -z "${JAVA_HOME:-}" ]] || ! command -v apksigner > /dev/null; then
     printf 'Enter the Android shell with nix develop path:<meta-worktree>#android.\n' >&2
     return 1
@@ -78,7 +95,7 @@ main() {
 
   local source_git_dir commit cache_dir checkout signing_dir apk
   source_git_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
-  commit="$(git rev-parse --verify --end-of-options "$1^{commit}")"
+  commit="$(git rev-parse --verify --end-of-options "$ref^{commit}")"
   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/t3code-fork-build/android"
   checkout="$cache_dir/t3code"
   signing_dir="${XDG_DATA_HOME:-$HOME/.local/share}/t3code-fork-build/android"
@@ -91,8 +108,11 @@ main() {
   prepare_checkout "$checkout" "$source_git_dir" "$commit"
   build_release "$checkout" "$cache_dir" 9>&-
   sign_apk "$checkout/apps/mobile/android/app/build/outputs/apk/release/app-release.apk" "$apk" "$signing_dir"
-  if [[ "${2:-}" == --install ]]; then
+  if $install; then
     adb install -r "$apk" 9>&-
+  fi
+  if [[ -n "$send_host" ]]; then
+    tailscale file cp "$apk" "$send_host:"
   fi
   printf '%s\n' "$apk"
 }
