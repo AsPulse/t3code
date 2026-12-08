@@ -5,9 +5,10 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { Browser, BrowserContext, CDPSession } from "playwright-core";
+import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
 
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
+import { extensionPaths, isExtensionUrl, loadExtensions } from "./ServerBrowserExtensions.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -21,21 +22,68 @@ interface CdpSession {
   createChildSession(...args: ReadonlyArray<unknown>): CdpSession;
 }
 
+const playwrightImpl = (client: Browser | BrowserContext | Page) => {
+  const { _connection: connection } = client as unknown as {
+    readonly _connection?: {
+      readonly toImpl?: (client: unknown) =>
+        | {
+            readonly _session?: CdpSession;
+            readonly _browser?: { readonly _session?: CdpSession };
+            readonly delegate?: { readonly _targetId?: string };
+          }
+        | undefined;
+    };
+  };
+  return connection?.toImpl?.(client);
+};
+
+export const playwrightRootSession = (client: Browser | BrowserContext) => {
+  const impl = playwrightImpl(client);
+  return impl?._browser?._session ?? impl?._session;
+};
+
+export const playwrightPageTargetId = (page: Page) => playwrightImpl(page)?.delegate?._targetId;
+
+const PAGE_ATTACH_TIMEOUT_MS = 3_000;
+
+export const newBackgroundPage = async (context: BrowserContext): Promise<Page> => {
+  const browser = context.browser();
+  if (!browser) throw new Error("Playwright's Chromium browser is unavailable.");
+  const session = await browser.newBrowserCDPSession();
+  const attached = Promise.withResolvers<Page | null>();
+  const earlyPages = new Map<string, Page>();
+  let targetId: string | undefined;
+  const receive = (page: Page) => {
+    const id = playwrightPageTargetId(page);
+    if (!id) return;
+    if (targetId === undefined) earlyPages.set(id, page);
+    else if (id === targetId) attached.resolve(page);
+  };
+  context.on("page", receive);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Chrome closes an extension popup when the active tab in its window changes.
+    ({ targetId } = await session.send("Target.createTarget", {
+      url: "about:blank",
+      background: true,
+    }));
+    timer = setTimeout(() => attached.resolve(null), PAGE_ATTACH_TIMEOUT_MS);
+    const page = earlyPages.get(targetId) ?? (await attached.promise);
+    if (page) return page;
+    await session.send("Target.closeTarget", { targetId }).catch(constVoid);
+    throw new Error("Playwright did not attach to the new Chromium page.");
+  } finally {
+    clearTimeout(timer);
+    context.off("page", receive);
+    await session.detach().catch(constVoid);
+  }
+};
+
 // The headless shell binds no BadgeService for service workers and kills the renderer of a
 // worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
 // can only go in ahead of that resume through its in-process session; without it nothing is stubbed.
 const stubWorkerBadges = (client: Browser | BrowserContext) => {
-  const { _connection: connection } = client as unknown as {
-    readonly _connection?: {
-      readonly toImpl?: (
-        client: unknown,
-      ) =>
-        | { readonly _session?: CdpSession; readonly _browser?: { readonly _session?: CdpSession } }
-        | undefined;
-    };
-  };
-  const impl = connection?.toImpl?.(client);
-  const root = impl?._browser?._session ?? impl?._session;
+  const root = playwrightRootSession(client);
   if (!root) return;
   const createChildSession = root.createChildSession.bind(root);
   root.createChildSession = (...args) => {
@@ -245,7 +293,11 @@ export class ServerBrowserContexts {
           if (this.contexts.get(key) === pending) this.contexts.delete(key);
           this.options.onContextClose?.(context);
         });
-        for (const page of context.pages()) await page.close().catch(constVoid);
+        for (const page of context.pages()) {
+          if (!isExtensionUrl(page.url())) {
+            await page.close().catch(constVoid);
+          }
+        }
         if (this.closing) {
           await context.close().catch(constVoid);
           throw new Error("The preview browser is closed.");
@@ -267,6 +319,16 @@ export class ServerBrowserContexts {
     const directory = this.profileDirectory(profileId);
     await NodeFSP.mkdir(directory, { recursive: true });
     const { executable, ...options } = await this.launchOptions();
+    const extensions = extensionPaths(options.env);
+    if (extensions.length > 0) {
+      options.args.push(
+        "--enable-unsafe-extension-debugging",
+        // Chrome fits an extension popup onto the screen. The headless default of 800x600 is
+        // 400x300 at this scale factor, which cuts popups off at 210px tall.
+        "--screen-info={2560x1600}",
+      );
+      options.ignoreDefaultArgs.push("--disable-extensions");
+    }
     const { chromium } = loadPlaywright();
     const context = await this.launch(executable, (executablePath) =>
       chromium.launchPersistentContext(directory, {
@@ -276,6 +338,14 @@ export class ServerBrowserContexts {
       }),
     );
     stubWorkerBadges(context);
+    if (extensions.length > 0) {
+      try {
+        await loadExtensions(context, extensions);
+      } catch (cause) {
+        await context.close().catch(constVoid);
+        throw cause;
+      }
+    }
     return context;
   }
 
