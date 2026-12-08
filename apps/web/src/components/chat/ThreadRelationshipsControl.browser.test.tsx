@@ -2,20 +2,27 @@ import "~/index.css";
 import {
   EnvironmentId,
   NodeId,
+  ProviderDriverKind,
   ThreadId,
+  type OrchestrationV2Subagent,
   type OrchestrationV2ThreadFamily,
+  type OrchestrationV2ThreadProjection,
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
 const state = vi.hoisted(() => ({
   projection: null as unknown,
   commandSucceeds: false,
+  command: vi.fn(),
+  canStopWorkflow: false,
+  childProjections: new Map<ThreadId, OrchestrationV2ThreadProjection>(),
+  projectionReads: new Set<ThreadId>(),
   relatedShells: [] as unknown[],
   remoteShells: new Map<string, { title: string }>(),
   connectedEnvironment: null as EnvironmentId | null,
@@ -51,15 +58,27 @@ vi.mock(import("../../state/orchestration"), async (original) => {
 
 vi.mock(import("@effect/atom-react"), async (original) => ({
   ...(await original()),
-  useAtomValue: (() => false) as never,
+  useAtomValue: ((atom: unknown) =>
+    state.canStopWorkflow &&
+    atom === orchestrationEnvironment.stopWorkflow.permissionAtom(environmentId)) as never,
 }));
 
 vi.mock(import("../../state/entities"), () => ({
   useReopenedRemoteTasks: () => new Set(),
   useQuietThreadShell: ((ref: { environmentId: EnvironmentId; threadId: ThreadId } | null) =>
     ref ? (state.remoteShells.get(`${ref.environmentId}/${ref.threadId}`) ?? null) : null) as never,
-  useQuietThreadProjection: ((ref: unknown) =>
-    ref === null ? null : { projection: state.projection }) as never,
+  useQuietThreadProjection: ((ref: { threadId: ThreadId } | null) => {
+    if (ref === null) return null;
+    state.projectionReads.add(ref.threadId);
+    const projection =
+      state.childProjections.get(ref.threadId) ??
+      ((state.projection as { thread: { id: ThreadId } } | null)?.thread.id === ref.threadId
+        ? state.projection
+        : null);
+    return projection === null ? null : { projection };
+  }) as never,
+  useSubagentDescendantShells: ((ref: unknown) =>
+    ref === null ? [] : state.relatedShells) as never,
   useThreadRelationshipShells: (() =>
     state.projection === null
       ? []
@@ -88,10 +107,12 @@ vi.mock(import("../../lib/archivedThreadsState"), () => ({
   })) as never,
 }));
 vi.mock(import("../../state/use-atom-command"), () => ({
-  useAtomCommand: (() => async () =>
-    state.commandSucceeds
+  useAtomCommand: ((command: unknown) => async (value: unknown) => {
+    state.command(command, value);
+    return state.commandSucceeds
       ? AsyncResult.success(undefined)
-      : AsyncResult.failure(Cause.fail(new Error("Connection lost")))) as never,
+      : AsyncResult.failure(Cause.fail(new Error("Connection lost")));
+  }) as never,
 }));
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -99,6 +120,8 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { render } from "../../../test/render";
 import { isMacPlatform } from "../../lib/utils";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { orchestrationEnvironment } from "../../state/orchestration";
+import { threadEnvironment } from "../../state/threads";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import { ToastProvider } from "../ui/toast";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
@@ -109,6 +132,10 @@ const threadId = ThreadId.make("fork");
 function setup() {
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   state.commandSucceeds = false;
+  state.command.mockReset();
+  state.canStopWorkflow = false;
+  state.childProjections.clear();
+  state.projectionReads.clear();
   state.relatedShells = [];
   state.remoteShells.clear();
   state.connectedEnvironment = null;
@@ -129,6 +156,76 @@ function setup() {
     contextTransfers: [],
     providerThreads: [],
     providerSessions: [{ id: "session", status: "ready" }],
+  };
+}
+
+function setupSubagentTree(
+  childStatus: "running" | "completed",
+  grandchildStatus: "running" | "completed",
+) {
+  setup();
+  const projection = makeThreadProjectionFixture();
+  const childId = ThreadId.make("child");
+  const grandchildId = ThreadId.make("grandchild");
+  const child = {
+    ...projection.thread,
+    id: childId,
+    title: "Child agent",
+    lineage: {
+      rootThreadId: projection.thread.id,
+      parentThreadId: projection.thread.id,
+      relationshipToParent: "subagent" as const,
+    },
+    status: childStatus,
+  };
+  const grandchild = {
+    ...child,
+    id: grandchildId,
+    title: "Grandchild agent",
+    lineage: { ...child.lineage, parentThreadId: childId },
+    status: grandchildStatus,
+  };
+  const projectedChild = runningSubagent(projection.thread, childId);
+  const projectedGrandchild = runningSubagent(child, grandchildId);
+  const rootProjection = {
+    ...projection,
+    subagents: [{ ...projectedChild, status: childStatus }],
+  };
+  const childProjection = {
+    ...projection,
+    thread: child,
+    subagents: [{ ...projectedGrandchild, status: grandchildStatus }],
+  };
+  state.projection = rootProjection;
+  state.childProjections.set(childId, childProjection);
+  state.relatedShells = [child, grandchild];
+  return { rootId: projection.thread.id, childProjection };
+}
+
+function runningSubagent(
+  owner: OrchestrationV2ThreadProjection["thread"],
+  childThreadId: ThreadId,
+): OrchestrationV2Subagent {
+  return {
+    id: NodeId.make(`agent-${childThreadId}`),
+    threadId: owner.id,
+    runId: null,
+    parentNodeId: NodeId.make("parent"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver: ProviderDriverKind.make("codex"),
+    providerInstanceId: owner.providerInstanceId,
+    providerThreadId: null,
+    childThreadId,
+    nativeTaskRef: null,
+    prompt: "Inspect the change",
+    title: null,
+    model: "fixture-model",
+    status: "running",
+    result: null,
+    startedAt: owner.updatedAt,
+    completedAt: null,
+    updatedAt: owner.updatedAt,
   };
 }
 
@@ -236,4 +333,112 @@ it("opens an idle child beside the thread, and in its place with the modifier", 
     expect(screen.router?.state.location.pathname).toBe("/local/omitted-child"),
   );
   expect(panel().surfaces).toHaveLength(1);
+});
+
+it("opens a running grandchild from its parent's nested list", async () => {
+  const { rootId } = setupSubagentTree("completed", "running");
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={rootId}
+      showLineage
+      showSideChats={false}
+    />,
+    { router: `/environment/${rootId}` },
+  );
+
+  const child = screen.getByRole("button", { name: /^Child agent/ });
+  const grandchild = screen.getByRole("button", { name: /^Grandchild agent/ });
+  await expect.element(grandchild).toBeVisible();
+  expect(child.element().closest("li")?.contains(grandchild.element())).toBe(true);
+  await expect.element(screen.getByText("Lineage · 1 running", { exact: true })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: /Previous agents/ }))
+    .not.toBeInTheDocument();
+  expect(state.projectionReads).toEqual(new Set([rootId, "child"]));
+  await grandchild.click();
+  expect(
+    selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      scopeThreadRef(environmentId, rootId),
+    ),
+  ).toMatchObject({ isOpen: true, surfaces: [{ kind: "thread", threadId: "grandchild" }] });
+});
+
+it("keeps a completed subtree collapsed with its descendant count until expanded", async () => {
+  const { rootId } = setupSubagentTree("completed", "completed");
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={rootId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+
+  await screen.getByRole("button", { name: /Previous agents/ }).click();
+  const toggle = screen.getByRole("button", { name: "Expand Child agent" });
+  const grandchild = screen.getByRole("button", { name: /Grandchild agent/ });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(screen.getByRole("button", { name: /Child agent.*1/ })).toBeVisible();
+  await expect.element(grandchild).not.toBeInTheDocument();
+  expect(state.projectionReads).toEqual(new Set([rootId]));
+  await toggle.click();
+  await expect.element(grandchild).toBeVisible();
+  expect(state.projectionReads).toEqual(new Set([rootId, "child"]));
+  await screen.getByRole("button", { name: "Collapse Child agent" }).click();
+  await expect.element(grandchild).not.toBeInTheDocument();
+});
+
+it("sends subagent and workflow stops to their launching threads", async () => {
+  const { rootId, childProjection } = setupSubagentTree("running", "running");
+  const workflow = {
+    ...runningSubagent(childProjection.thread, ThreadId.make("workflow")),
+    title: "Inspect changes",
+    driver: ProviderDriverKind.make("claudeAgent"),
+    origin: "provider_native",
+    workflow: {
+      name: "Inspect changes",
+      phases: [{ index: 0, title: "Review" }],
+      agents: [{ index: 0, label: "Review agent", state: "running", phaseIndex: 0 }],
+    },
+  } satisfies OrchestrationV2Subagent;
+  state.childProjections.set(childProjection.thread.id, {
+    ...childProjection,
+    subagents: [...childProjection.subagents, workflow],
+  });
+  state.canStopWorkflow = true;
+  state.commandSucceeds = true;
+  await using screen = await render(
+    <ThreadRelationshipsPanel
+      environmentId={environmentId}
+      threadId={rootId}
+      showLineage
+      showSideChats={false}
+    />,
+  );
+
+  await userEvent.hover(screen.getByRole("button", { name: /^Child agent/ }));
+  await screen.getByRole("button", { name: "Stop subagent Child agent" }).click();
+  await userEvent.hover(screen.getByRole("button", { name: /^Grandchild agent/ }));
+  await screen.getByRole("button", { name: "Stop subagent Grandchild agent" }).click();
+  await userEvent.hover(screen.getByRole("button", { name: /^Inspect changes/ }));
+  await screen.getByRole("button", { name: "Stop workflow Inspect changes" }).click();
+  expect(state.command.mock.calls).toEqual([
+    [
+      threadEnvironment.interruptTurn,
+      { environmentId, input: { threadId: rootId, subagentId: "agent-child" } },
+    ],
+    [
+      threadEnvironment.interruptTurn,
+      {
+        environmentId,
+        input: { threadId: childProjection.thread.id, subagentId: "agent-grandchild" },
+      },
+    ],
+    [
+      orchestrationEnvironment.stopWorkflow,
+      { environmentId, input: { threadId: childProjection.thread.id, subagentId: workflow.id } },
+    ],
+  ]);
 });
