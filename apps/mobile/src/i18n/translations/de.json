@@ -13946,6 +13946,7 @@
   "698df94cfb830a1c": "Bots suchen",
   "10e74e852bfd2d9c": "Noch keine Bot-Aufgaben",
   "53563cbafe252288": "Hier erscheinen Aufgaben, die Bots erstellt haben.",
+  "9f83d68c2b760a94": ["Du: ", ["message"]],
   "7f66464e63042dbd": "Sekundäre Bots",
   "f32e60055b44543a": ["Bot-Aufgaben · ", ["count"]],
   "499b4ba4f746ef80": "Zu Bots verschieben",

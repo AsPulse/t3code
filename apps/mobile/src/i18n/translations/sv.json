@@ -13758,6 +13758,7 @@
   "698df94cfb830a1c": "Sök botar",
   "10e74e852bfd2d9c": "Inga botuppgifter ännu",
   "53563cbafe252288": "Uppgifter som botar skapar visas här.",
+  "9f83d68c2b760a94": ["Du: ", ["message"]],
   "7f66464e63042dbd": "Sekundära botar",
   "f32e60055b44543a": ["Botuppgifter · ", ["count"]],
   "499b4ba4f746ef80": "Flytta till Botar",

@@ -13953,6 +13953,7 @@
   "698df94cfb830a1c": "Rechercher des bots",
   "10e74e852bfd2d9c": "Aucune tâche de bot pour le moment",
   "53563cbafe252288": "Les tâches créées par les bots apparaissent ici.",
+  "9f83d68c2b760a94": ["Vous : ", ["message"]],
   "7f66464e63042dbd": "Bots secondaires",
   "f32e60055b44543a": ["Tâches des bots · ", ["count"]],
   "499b4ba4f746ef80": "Déplacer vers Bots",

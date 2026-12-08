@@ -14995,6 +14995,7 @@
   "698df94cfb830a1c": "Szukaj botów",
   "10e74e852bfd2d9c": "Brak zadań botów",
   "53563cbafe252288": "Tutaj pojawiają się zadania utworzone przez boty.",
+  "9f83d68c2b760a94": ["Ty: ", ["message"]],
   "7f66464e63042dbd": "Boty dodatkowe",
   "f32e60055b44543a": ["Zadania botów · ", ["count"]],
   "499b4ba4f746ef80": "Przenieś do sekcji Boty",

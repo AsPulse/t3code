@@ -929,6 +929,7 @@ export function HomeScreen(props: HomeScreenProps) {
       {bots ? (
         <BotListHeader
           index={props.botIndex}
+          visible={props.visible}
           now={now}
           taskCount={botTaskCount}
           onOpen={({ environmentId, threadId }) => props.onOpenThread({ environmentId, threadId })}

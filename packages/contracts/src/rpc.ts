@@ -50,6 +50,7 @@ import {
 } from "./providerSetup.ts";
 import {
   BotDeleteInput,
+  BotLatestMessages,
   BotRegistryError,
   BotUpsertInput,
   BotWorkspaceResult,
@@ -664,6 +665,7 @@ export const WS_METHODS = {
   botsSetWorkspace: "bots.setWorkspace",
   botsUpsert: "bots.upsert",
   botsDelete: "bots.delete",
+  botsLatestMessages: "bots.latestMessages",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
   serverSearchAcpRegistry: "server.searchAcpRegistry",
@@ -1187,6 +1189,11 @@ const WsBotsUpsertRpc = Rpc.make(WS_METHODS.botsUpsert, {
 const WsBotsDeleteRpc = Rpc.make(WS_METHODS.botsDelete, {
   ...botRegistryRpc,
   payload: BotDeleteInput,
+});
+const WsBotsLatestMessagesRpc = Rpc.make(WS_METHODS.botsLatestMessages, {
+  payload: Schema.Struct({}),
+  success: BotLatestMessages,
+  error: botRegistryRpc.error,
 });
 
 const WsServerDiscoverSourceControlRpc = Rpc.make(WS_METHODS.serverDiscoverSourceControl, {
@@ -2766,6 +2773,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsSetWorkspaceRpc,
   WsBotsUpsertRpc,
   WsBotsDeleteRpc,
+  WsBotsLatestMessagesRpc,
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,

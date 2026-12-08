@@ -81,6 +81,7 @@ export const layer = Bots.layer.pipe(
       NodeCrypto.layer,
       settingsLayer,
       threadLayer,
+      Sqlite.layerMemory,
       Layer.mock(ProjectService.ProjectService)({
         getById: (id) =>
           Effect.succeed(Option.fromUndefinedOr(projects.find((project) => project.id === id))),
