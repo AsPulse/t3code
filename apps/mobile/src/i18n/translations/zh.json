@@ -12988,5 +12988,15 @@
     ")"
   ],
   "c868b348e6b2f4b0": "移出队列",
-  "a8edc9a3b31cf829": "移出队列？"
+  "a8edc9a3b31cf829": "移出队列？",
+  "bfdf8db2738570cb": "委派",
+  "d8116f5e5b16f329": "委派任务权限",
+  "0113f1438f131a82": "子智能体",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "按提供商和模型覆盖委派任务的权限。委派方智能体明确请求的模式优先。",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "权限",
+  "84fc1036293dd1e9": "Remove override"
 }

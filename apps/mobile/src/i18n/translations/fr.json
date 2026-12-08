@@ -14184,5 +14184,15 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Retirer de la file d’attente",
-  "a8edc9a3b31cf829": "Retirer de la file d’attente ?"
+  "a8edc9a3b31cf829": "Retirer de la file d’attente ?",
+  "bfdf8db2738570cb": "délégation",
+  "d8116f5e5b16f329": "autorisations des tâches déléguées",
+  "0113f1438f131a82": "sous-agent",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "Remplace les autorisations des tâches déléguées pour chaque fournisseur et modèle. Le mode explicitement demandé par l’agent qui délègue est prioritaire.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "Autorisations",
+  "84fc1036293dd1e9": "Remove override"
 }
