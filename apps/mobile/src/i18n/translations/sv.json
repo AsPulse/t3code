@@ -13753,5 +13753,15 @@
   "ee904ce2d9eb12e8": "Det gick inte att läsa in den här bilden.",
   "3b4425712658dc07": "Tillåt T3 Code att lägga till bilder i Inställningar.",
   "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön."
+  "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
+  "bfdf8db2738570cb": "delegering",
+  "d8116f5e5b16f329": "behörigheter för delegerade uppgifter",
+  "0113f1438f131a82": "subagent",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "Åsidosätter behörigheter för delegerade uppgifter per leverantör och modell. Ett läge som den delegerande agenten uttryckligen begär har företräde.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "Behörigheter",
+  "84fc1036293dd1e9": "Remove override"
 }

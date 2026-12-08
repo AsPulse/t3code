@@ -26,6 +26,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { BranchNamingSettings } from "./components/BranchNamingSettings";
 import { DatabaseStorageNotice } from "./components/DatabaseStorageNotice";
+import { DelegateRuntimeModeOverridesSection } from "./components/DelegateRuntimeModeOverridesSection";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
@@ -373,6 +374,18 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   ))}
                 </SettingsSection>
+                {projectSelected ? null : (
+                  <DelegateRuntimeModeOverridesSection
+                    environmentId={
+                      targets.length === 1 ? reference.environment.environmentId : null
+                    }
+                    rules={reference.settings.delegateRuntimeModeOverrides ?? []}
+                    disabled={disabledFor("delegateRuntimeModeOverrides")}
+                    managedReason={managed("delegateRuntimeModeOverrides")}
+                    runtimeModeChoices={runtimeModeChoices}
+                    onChange={(next) => write({ delegateRuntimeModeOverrides: next })}
+                  />
+                )}
                 <SettingsSection
                   title={gt`Response streaming`}
                   footer={managed("responseStreamingMode")}
