@@ -1,3 +1,4 @@
+import type { EnvironmentServerConfig } from "../connection/presentation.ts";
 import {
   botWorkspaceThreadIndex,
   classifyBotWorkspaceThread,
@@ -89,6 +90,19 @@ export function buildBotWorkspaceIndex(
   return { workspaces, primary, primaryWorkspace, projects, residents };
 }
 
+export function buildBotWorkspaceIndexFromServerConfigs(
+  configs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>,
+  primary: EnvironmentId | null,
+) {
+  return buildBotWorkspaceIndex(
+    Array.from(configs, ([environmentId, config]) => ({
+      environmentId,
+      projectSettingsOverrides: config.settings.projectSettingsOverrides,
+    })),
+    primary,
+  );
+}
+
 export function classifyThread(index: BotWorkspaceIndex, thread: Thread) {
   if (index.workspaces.length === 0) return "work";
   return classifyBotWorkspaceThread(
@@ -119,4 +133,10 @@ export function partitionThreads<T extends Thread>(
     }
   }
   return { work, botTasks };
+}
+
+export function resolveBotMove(botsMode: boolean, kind: ReturnType<typeof classifyThread>) {
+  if (botsMode && kind === "bot-task") return "move-to-work";
+  if (!botsMode && kind === "work") return "move-to-bots";
+  return null;
 }

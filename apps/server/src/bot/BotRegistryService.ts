@@ -1,6 +1,8 @@
 import {
   BotId,
+  BotLatestMessage,
   BotRegistryError,
+  botWorkspaceThreadIndex,
   CommandId,
   ProjectId,
   ThreadId,
@@ -13,6 +15,7 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import * as Context from "effect/Context";
@@ -21,8 +24,16 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
 
+import {
+  MARKDOWN_LINK,
+  messageSearchText,
+  nonPlaceholderMessageCondition,
+} from "../orchestration-v2/messageSearchIndex.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -32,6 +43,7 @@ export class BotRegistryService extends Context.Service<
   BotRegistryService,
   {
     readonly list: () => Effect.Effect<readonly BotWorkspaceResult[], BotRegistryError>;
+    readonly latestMessages: () => Effect.Effect<readonly BotLatestMessage[], BotRegistryError>;
     readonly setWorkspace: (
       input: BotWorkspaceSetInput,
     ) => Effect.Effect<BotWorkspaceResult, BotRegistryError>;
@@ -48,12 +60,16 @@ const settingsFailed = (cause: unknown) => new BotRegistryError({ code: "setting
 const threadFailed = (cause: unknown) =>
   new BotRegistryError({ code: "thread_operation_failed", cause });
 
+const previewWhitespace =
+  "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+
 const make = Effect.gen(function* () {
   const settings = yield* ServerSettingsService.ServerSettingsService;
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const providers = yield* ProviderRegistry.ProviderRegistry;
   const random = yield* SecureRandom.SecureRandom;
+  const sql = yield* SqlClient.SqlClient;
   const writes = yield* Semaphore.make(1);
   const read = settings.getSettings.pipe(Effect.mapError(settingsFailed));
 
@@ -100,6 +116,64 @@ const make = Effect.gen(function* () {
         ? []
         : [{ projectId: ProjectId.make(projectId), ...entry.botWorkspace }],
     );
+  });
+
+  const messageText = messageSearchText(sql);
+  const findLatestMessage = SqlSchema.findOneOption({
+    Request: ThreadId,
+    Result: Schema.Struct({ ...BotLatestMessage.fields, updatedAt: Schema.DateTimeUtcFromString }),
+    execute: (threadId) => sql`
+      SELECT messages.thread_id AS "threadId", messages.role, ${messageText} AS text,
+        messages.updated_at AS "updatedAt"
+      FROM orchestration_v2_projection_messages AS messages
+      WHERE messages.thread_id = (
+        SELECT thread_id FROM orchestration_v2_projection_threads
+        WHERE thread_id = ${threadId} AND deleted_at IS NULL
+      )
+        AND messages.streaming = 0
+        AND (
+          messages.role = 'assistant'
+          OR (
+            messages.role = 'user'
+            AND COALESCE(json_extract(messages.payload_json, '$.createdBy'), 'user') = 'user'
+          )
+        )
+        AND trim(${messageText}, ${previewWhitespace}) <> ''
+        AND ${nonPlaceholderMessageCondition(sql)}
+        AND NOT EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_messages AS maintenance
+          WHERE maintenance.run_id = messages.run_id
+            AND json_extract(maintenance.payload_json, '$.maintenance') IS NOT NULL
+        )
+      ORDER BY messages.created_at DESC, messages.message_id DESC
+      LIMIT 1
+    `,
+  });
+
+  const latestMessages = Effect.fn("BotRegistryService.latestMessages")(function* () {
+    const current = yield* read;
+    const { residents } = botWorkspaceThreadIndex(current.projectSettingsOverrides);
+    const rows = yield* Effect.forEach(residents, findLatestMessage).pipe(
+      NodeSqliteClient.readOnly,
+      Effect.mapError(threadFailed),
+    );
+    return rows.flatMap((row) => {
+      if (Option.isNone(row)) return [];
+      const text = row.value.text
+        .replace(MARKDOWN_LINK, (_link, _open: string, label: string) => label)
+        .replace(/^[ \t]*(?:#{1,6}|[-*+>]|\d+\.)[ \t]+/gm, "")
+        .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+        .replace(/`+/g, "")
+        .replace(/\s+/gu, " ")
+        .trim();
+      const characters = Array.from(text);
+      return [
+        {
+          ...row.value,
+          text: characters.length > 200 ? `${characters.slice(0, 200).join("")}…` : text,
+        },
+      ];
+    });
   });
 
   const setWorkspace = Effect.fn("BotRegistryService.setWorkspace")(function* ({
@@ -247,7 +321,7 @@ const make = Effect.gen(function* () {
     });
   }, writes.withPermits(1));
 
-  return BotRegistryService.of({ list, setWorkspace, upsert, delete: deleteBot });
+  return BotRegistryService.of({ list, latestMessages, setWorkspace, upsert, delete: deleteBot });
 });
 
 export const layer = Layer.effect(BotRegistryService, make);

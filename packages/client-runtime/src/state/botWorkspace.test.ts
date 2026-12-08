@@ -45,7 +45,7 @@ it("keeps resident threads out of both lists and separates workspaces, tagged ta
     projectId: ordinary,
     tags: [BOT_TASK_TAG],
   };
-  const unrelated = { ...resident, environmentId: remote, projectId: ordinary };
+  const unrelated = { ...resident, environmentId: remote };
   expect(index.primary).toEqual({ environmentId: local, bot: primary });
   expect(index.workspaces[0]?.bots).toEqual([secondary, primary]);
   expect(

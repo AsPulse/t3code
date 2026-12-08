@@ -89,6 +89,15 @@ export const BotWorkspaceResult = Schema.Struct({
 });
 export type BotWorkspaceResult = typeof BotWorkspaceResult.Type;
 
+export const BotLatestMessage = Schema.Struct({
+  threadId: ThreadId,
+  role: Schema.Literals(["user", "assistant"]),
+  text: Schema.String,
+  updatedAt: Schema.DateTimeUtc,
+});
+export type BotLatestMessage = typeof BotLatestMessage.Type;
+export const BotLatestMessages = Schema.Array(BotLatestMessage);
+
 export class BotRegistryError extends Schema.TaggedError<BotRegistryError>()("BotRegistryError", {
   code: Schema.Literals([
     "project_not_found",

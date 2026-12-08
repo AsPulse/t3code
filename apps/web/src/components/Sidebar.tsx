@@ -1,4 +1,4 @@
-import { classifyThread } from "@t3tools/client-runtime/state/bot-workspace";
+import { classifyThread, resolveBotMove } from "@t3tools/client-runtime/state/bot-workspace";
 import { SidebarSecondaryBots } from "./sidebar/SidebarBotBar";
 import { unfolderedBotFilteredThreads } from "./sidebar/sidebarBots";
 import { SidebarSpaces, type SidebarPaneProps } from "./sidebar/SidebarSpaces";
@@ -206,7 +206,6 @@ import {
 } from "./threadActionMenu.logic";
 import {
   applySidebarThreadDrop,
-  resolveBotMove,
   groupSidebarThreadsByProject,
   sidebarFolderExpansionKeys,
   buildBulkTitleRegenerationContextMenuItem,
