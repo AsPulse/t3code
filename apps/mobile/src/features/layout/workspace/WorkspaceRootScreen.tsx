@@ -13,6 +13,7 @@ import { View, useWindowDimensions } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AppText } from "../../../components/ui/AppText";
 import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
 import { HeaderItemsWidthContext } from "../../../native/header-items-width";
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
@@ -42,6 +43,7 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import {
   WORKSPACE_DOCK,
   workspaceDockBottomClearance,
+  isThreadListTab,
   workspaceUsesColumns,
 } from "./workspace-tabs-state";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
@@ -74,6 +76,10 @@ function WorkspaceRootTitle(props: {
         brand={
           !settingsOpen && isSharedSlotTab(state.selectedTab) ? (
             <SharedSlotTitle tab={state.selectedTab} />
+          ) : !settingsOpen && isThreadListTab(state.selectedTab) && enabled.length > 0 ? (
+            <AppText className="text-xl font-semibold" numberOfLines={1}>
+              {tabTitle}
+            </AppText>
           ) : (
             <CompactBrandTitle
               accessibilityLabel={gt`${{ product: "T3 Code" }}, ${{ title: tabTitle }}`}
@@ -192,8 +198,11 @@ function WorkspaceRootContent() {
             <WorkspaceSettingsList />
           ) : enabled.length === 0 ? (
             <WorkspaceNoTabs />
-          ) : state.selectedTab === "threads" ? (
-            <HomeRouteScreen />
+          ) : isThreadListTab(state.selectedTab) ? (
+            <HomeRouteScreen
+              key={state.selectedTab}
+              space={state.selectedTab === "bots" ? "bots" : "work"}
+            />
           ) : state.selectedTab === "pullRequests" ? (
             <PullRequestsScreen />
           ) : state.selectedTab === "issues" ? (

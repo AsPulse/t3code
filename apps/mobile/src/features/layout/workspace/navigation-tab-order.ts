@@ -1,6 +1,6 @@
 import { msg, type Msg } from "gt-react-native";
 
-export const NAVIGATION_TAB_ORDER = ["threads", "pullRequests", "issues", "usage"] as const;
+export const NAVIGATION_TAB_ORDER = ["bots", "threads", "pullRequests", "issues", "usage"] as const;
 /** Built, but left out of the tab bar while workflows are a soft launch on web. */
 type UnlistedTab = "workflows";
 export type NavigationTab = (typeof NAVIGATION_TAB_ORDER)[number] | UnlistedTab;
@@ -30,9 +30,14 @@ export function effectiveHiddenNavigationTabs(
   saved: readonly unknown[] | undefined,
   selected: NavigationTab,
   last: unknown,
-) {
+  hasBotWorkspace: boolean,
+): readonly NavigationTab[] {
   const hidden = resolveHiddenNavigationTabs(saved);
-  return [...hidden, sharedSlotAbsentee(selected, last, hidden)];
+  return [
+    ...hidden,
+    sharedSlotAbsentee(selected, last, hidden),
+    ...(hasBotWorkspace ? [] : (["bots"] as const)),
+  ];
 }
 
 export function navigationCustomizationAvailable(
@@ -42,7 +47,8 @@ export function navigationCustomizationAvailable(
 }
 
 export const NAVIGATION_TAB_LABELS: Readonly<Record<NavigationTab, string | Msg>> = {
-  threads: msg({ context: "navigation tab, list of chat threads" })`Threads`,
+  bots: msg({ context: "navigation tab, Bot Workspace" })`Bots`,
+  threads: msg({ context: "navigation tab, list of chat threads" })`Works`,
   pullRequests: msg({ context: "navigation tab, pull requests" })`Pulls`,
   issues: msg({ context: "navigation tab, issues from an issue tracker" })`Issues`,
   workflows: msg({ context: "navigation tab, durable workflow runs" })`Workflows`,

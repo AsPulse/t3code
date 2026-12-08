@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   AuthOrchestrationReadScope,
+  botWorkspaceThreadIndex,
   EnvironmentHttpApi,
   OrchestrationV2ThreadBoundedSnapshot,
   type OrchestrationProjectShell,
@@ -29,6 +30,7 @@ import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import { matchesIfNoneMatch } from "../httpConditional.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import {
   buildBoundedThreadProjection,
   decodeThreadHistoryCursor,
@@ -78,6 +80,7 @@ export const layer = HttpApiBuilder.group(
     const projectStore = yield* ProjectStore.ProjectStoreV2;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
     const digest = yield* Digest.Digest;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
 
     const enrichProjectShells = Effect.fn("http.orchestration.enrichProjectShells")(
       (projects: ReadonlyArray<OrchestrationProjectShell>) =>
@@ -113,6 +116,9 @@ export const layer = HttpApiBuilder.group(
           listProjects: projectStore.listShells(),
           latestSequence: applicationEvents.latestApplicationSequence,
           options,
+          botWorkspace: options.omitOlderSettled
+            ? botWorkspaceThreadIndex((yield* serverSettings.getSettings).projectSettingsOverrides)
+            : undefined,
         });
         const projects = yield* enrichProjectShells(snapshot.projects);
         return {

@@ -574,6 +574,7 @@ export function buildThreadListV2ListItems(input: {
   readonly activeReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly workingShelfEnabled?: boolean;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  readonly compactBotTasks?: boolean;
   readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
   readonly shelfPreferencesLoading?: boolean;
   readonly resolve?: MessageResolver;
@@ -606,7 +607,8 @@ export function buildThreadListV2ListItems(input: {
     return {
       type: "v2-thread",
       key: `v2-thread:${item.thread.environmentId}:${item.thread.id}`,
-      item,
+      item:
+        input.compactBotTasks && item.variant === "card" ? { ...item, variant: "folder" } : item,
       snoozeWakeLabelText,
       timeLabel: resolveThreadListV2ItemTimeLabel(item, snoozeWakeLabelText !== undefined, resolve),
       snoozePresetMinute,

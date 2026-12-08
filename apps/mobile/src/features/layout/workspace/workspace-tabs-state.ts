@@ -13,6 +13,11 @@ export function resolveWorkspaceTabOrder(saved: readonly unknown[] | undefined) 
 }
 
 export type WorkspaceTab = NavigationTab;
+export type ThreadListTab = Extract<WorkspaceTab, "bots" | "threads">;
+
+export function isThreadListTab(tab: WorkspaceSearchTab): tab is ThreadListTab {
+  return tab === "threads" || tab === "bots";
+}
 /** Lists with their own search: the searchable tabs and the Settings list. */
 export type WorkspaceSearchTab = WorkspaceTab | "settings";
 export type WorkspaceSearchMode = "resting" | "active" | "expanded";
@@ -48,9 +53,13 @@ function emptyTab(): WorkspaceTabState {
 }
 
 /** The list a workspace page belongs to. */
-export function workspaceTabOf(routeName: string | undefined): WorkspaceTab {
+export function workspaceTabOf(
+  routeName: string | undefined,
+  threadTab: ThreadListTab = "threads",
+): WorkspaceTab {
   if (routeName === "Issue") return "issues";
-  return routeName === "PullRequest" ? "pullRequests" : "threads";
+  if (routeName === "PullRequest") return "pullRequests";
+  return routeName === "Thread" ? threadTab : "threads";
 }
 
 export function initialWorkspaceTabsState(
@@ -60,6 +69,7 @@ export function initialWorkspaceTabsState(
     selectedTab,
     selectionRevision: 0,
     tabs: {
+      bots: emptyTab(),
       threads: emptyTab(),
       pullRequests: emptyTab(),
       issues: emptyTab(),

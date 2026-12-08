@@ -23056,5 +23056,52 @@
   "b04d07a7e53f477b": "O modelo do OpenRouter que transcreve seu ditado.",
   "e7099a2abf7a2773": "tts texto para fala ler em voz alta voz reprodução Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Monitorando os pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente."
+  "8aa9ad39cfb09049": "O relay está limitando as atualizações de atividade do agente deste ambiente.",
+  "f8e598db22ecbb5d": "Mover para a barra lateral de trabalho",
+  "e7c5186e5d0053f0": "Mover para a barra lateral de bots",
+  "9fc199c12ecf9b38": [
+    "Remover ",
+    ["name"],
+    " do espaço de trabalho de bots? A conversa será mantida."
+  ],
+  "cc078274c1b47efe": "Espaço de trabalho de bots",
+  "985da0da6a389f92": "Usar como espaço de trabalho de bots",
+  "287a83f2688989e5": "Esta conexão não pode alterar as configurações do espaço de trabalho de bots.",
+  "488b5f14a0b6ea79": "Principal",
+  "70f4473794d83cea": "Definir como principal",
+  "47888fe745e37546": ["Alterar o ícone de ", ["name"]],
+  "2b866eaca681d0bd": "Adicionar bot",
+  "70c4276eea57cad1": "Nome do bot",
+  "badc96dcb2bdfbe2": "Bots: Abrir principal",
+  "6ab62de5edcfbad2": "Bots: Alternar",
+  "33db9717f03232b4": "Não lido",
+  "5f6659ddecd42dd4": "Modo da barra lateral",
+  "c266fc4b66cdd435": "Trabalho",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "Bots com mensagens não lidas",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa de bot em andamento"],
+        "other": [["count"], " tarefas de bots em andamento"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Bots secundários",
+  "373a698f1c83cdad": "Alternar a barra lateral de bots",
+  "310a0d0fe4dd3c90": "Abrir o bot principal",
+  "c3cf090269d3a00b": "Atualizando o contexto…",
+  "68a4c7ee3f1a0759": "Não foi possível atualizar o contexto",
+  "8715b6bf7d08a6bb": "Contexto atualizado",
+  "33c1c64b13b7c2ba": "Editar bot",
+  "1f457e2aead14735": "Rotação de contexto",
+  "2a9173d5e5f486f2": "Limite de tokens",
+  "096f494c595b0672": "Tempo de inatividade (minutos)",
+  "ada76e3c89b9df77": "Número mínimo de turnos para rotacionar por inatividade",
+  "517327095d4fc523": "Rotacionar o contexto antes de o cache do prompt expirar",
+  "7f9306118f6d6f0e": "Prompt de transição",
+  "6c00abafc150c6ad": "Prompt de inicialização",
+  "9970aecc5b28316d": "Comando de inicialização"
 }
