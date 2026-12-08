@@ -239,8 +239,13 @@
               GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidBuildTools}/aapt2";
             };
 
+            # 版の違う adb は 5037 番の共有サーバーを立て直し、Device パネルのエミュレーター接続を切る。
+            # androidenv は最新の platform-tools しか持たず版を指定できないので、dotfiles の SDK の adb に揃える。
             shellHook = ''
               export PATH="${androidBuildTools}:$PATH"
+              if [ -x "$HOME/Android/Sdk/platform-tools/adb" ]; then
+                export PATH="$HOME/Android/Sdk/platform-tools:$PATH"
+              fi
             '';
           };
         };

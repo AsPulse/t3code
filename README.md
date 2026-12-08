@@ -255,6 +255,8 @@ build-android.sh <ref> --install
 
 作成済みの APK は `adb install -r <apk>` でインストールできます。
 
+`~/Android/Sdk/platform-tools/adb` があれば、devshell はその adb を優先して使います。版の違う adb をつなぐと共有の adb サーバーが立て直され、T3 Code の Device パネルのエミュレーター接続が切れるため、Device パネルが使う SDK と版を揃えています。
+
 同じ署名鍵の APK を入れると上書き更新になり、登録した環境は残ります。アプリ ID は `dev.aspulse.t3code` なので、Play 版と並べてインストールできます。Play 版とは別のアプリなのでデータは引き継げず、初回は各環境をペアリングし直します。名前とアイコンは Play 版と同じです。両方を入れた状態で `t3code` リンクを開くと、アプリの選択画面が出ます。
 
 プッシュ通知、T3 Connect、OTA 更新、クラッシュレポートは無効です。この APK はローカル専用です。T3 Code の商標を含むため、配布しないでください。[TRADEMARK.md](https://github.com/pingdotgg/t3code/blob/main/TRADEMARK.md)
