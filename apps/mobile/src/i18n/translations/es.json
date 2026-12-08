@@ -13903,5 +13903,15 @@
   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
   "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
   "9cbfb8fc9be6b579": ["Siguiendo las solicitudes de incorporación ", ["references"]],
-  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno."
+  "8aa9ad39cfb09049": "El relay está limitando las actualizaciones de actividad del agente de este entorno.",
+  "bfdf8db2738570cb": "delegación",
+  "d8116f5e5b16f329": "permisos de tareas delegadas",
+  "0113f1438f131a82": "subagente",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "Sobrescribe los permisos de las tareas delegadas por proveedor y modelo. Si el agente que delega solicita un modo explícitamente, ese modo tiene prioridad.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "Permisos",
+  "84fc1036293dd1e9": "Remove override"
 }
