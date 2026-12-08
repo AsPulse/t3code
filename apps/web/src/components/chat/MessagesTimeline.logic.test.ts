@@ -3769,9 +3769,9 @@ describe("deferredTurn anchors under toolCallVisibility", () => {
 
 describe("bot rotation fold", () => {
   it.each([
-    { status: "running", label: "Refreshing context…" },
-    { status: "completed", label: "Context refreshed" },
-    { status: "failed", label: "Context refresh failed" },
+    { status: "running", label: "Rotating context…" },
+    { status: "completed", label: "Context rotated" },
+    { status: "failed", label: "Context rotation failed" },
   ] as const)(
     "folds the entire $status rotation and the next fresh divider",
     ({ status, label }) => {

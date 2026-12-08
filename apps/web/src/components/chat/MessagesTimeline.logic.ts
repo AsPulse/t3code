@@ -1375,10 +1375,10 @@ function deriveTurnFolds(input: {
         latest?.status === "cancelled" ||
         latest?.status === "interrupted";
       const label = active
-        ? input.resolve(msg("Refreshing context…"))
+        ? input.resolve(msg("Rotating context…"))
         : failed
-          ? input.resolve(msg("Context refresh failed"))
-          : input.resolve(msg("Context refreshed"));
+          ? input.resolve(msg("Context rotation failed"))
+          : input.resolve(msg("Context rotated"));
       foldsByAnchorEntryId.set(prompt.id, {
         runId,
         anchorEntryId: prompt.id,

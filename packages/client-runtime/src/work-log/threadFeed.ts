@@ -1608,10 +1608,10 @@ function deriveThreadFeedRunFolds(
         latest?.status === "cancelled" ||
         latest?.status === "interrupted";
       const label = active
-        ? resolve(msg("Refreshing context…"))
+        ? resolve(msg("Rotating context…"))
         : failed
-          ? resolve(msg("Context refresh failed"))
-          : resolve(msg("Context refreshed"));
+          ? resolve(msg("Context rotation failed"))
+          : resolve(msg("Context rotated"));
       foldsByAnchorId.set(prompt.id, {
         runId,
         ...(!active && !failed ? { maintenanceTime: true } : {}),

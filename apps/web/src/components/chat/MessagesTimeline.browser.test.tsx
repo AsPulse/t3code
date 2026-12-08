@@ -2299,7 +2299,7 @@ it("renders lone in-progress tools on settled failed turns in WorkGroupSection",
   });
 });
 
-it("reveals the maintenance prompt and handoff when the refresh row is opened", async () => {
+it("reveals the maintenance prompt and handoff when the rotation row is opened", async () => {
   setup();
   const fixture = makeStreamingTimelineFixture("Saved handoff summary");
   const visibleTurnItems = fixture.visibleTurnItems.slice(3).map(({ item, ...row }) => ({
@@ -2330,7 +2330,7 @@ it("reveals the maintenance prompt and handoff when the refresh row is opened", 
     />,
     { container },
   );
-  const fold = screen.getByRole("button", { name: "Context refreshed" });
+  const fold = screen.getByRole("button", { name: "Context rotated" });
   await expect.element(fold).toHaveAttribute("aria-expanded", "false");
   expect(container.querySelectorAll("[data-timeline-row-kind]")).toHaveLength(1);
   expect(container.textContent).not.toContain("Write a handoff summary");

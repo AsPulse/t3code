@@ -3518,8 +3518,8 @@ it("folds the maintenance transcript in the mobile feed", () => {
   ]);
   const startedAt = "2026-06-20T00:00:00.000Z";
   for (const [status, label] of [
-    ["running", "Refreshing context…"],
-    ["failed", "Context refresh failed"],
+    ["running", "Rotating context…"],
+    ["failed", "Context rotation failed"],
   ] as const) {
     const rows = deriveThreadFeedPresentation(
       feed,
@@ -3534,7 +3534,7 @@ it("folds the maintenance transcript in the mobile feed", () => {
   expect(collapsed).toMatchObject([
     {
       type: "run-fold",
-      label: "Context refreshed",
+      label: "Context rotated",
       maintenanceTime: true,
       expanded: false,
       deferredWorkItemIds: ["item-command"],
