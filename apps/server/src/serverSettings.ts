@@ -294,12 +294,16 @@ export function applyProviderInstanceMutation(
   }
   const { [mutation.instanceId]: _preferences, ...providerModelPreferences } =
     settings.providerModelPreferences ?? {};
+  const delegateRuntimeModeOverrides = settings.delegateRuntimeModeOverrides?.filter(
+    (rule) => rule.providerInstanceId !== mutation.instanceId,
+  );
   const cleared = Object.fromEntries(
     NULLABLE_MODEL_SELECTION_KEYS.flatMap((key) => (names(settings[key]) ? [[key, null]] : [])),
   );
   return {
     ...settings,
     ...cleared,
+    ...(delegateRuntimeModeOverrides === undefined ? {} : { delegateRuntimeModeOverrides }),
     providerInstances,
     projectSettingsOverrides,
     favorites:
