@@ -807,6 +807,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const listHeader = bots ? (
     <BotListHeader
       index={botIndex}
+      environmentLabelsById={environmentLabelsById}
+      machineByEnvironmentId={machineByEnvironmentId}
       visible={listActive}
       now={now}
       taskCount={botTaskCount}

@@ -929,6 +929,8 @@ export function HomeScreen(props: HomeScreenProps) {
       {bots ? (
         <BotListHeader
           index={props.botIndex}
+          environmentLabelsById={environmentLabelsById}
+          machineByEnvironmentId={machineByEnvironmentId}
           visible={props.visible}
           now={now}
           taskCount={botTaskCount}
