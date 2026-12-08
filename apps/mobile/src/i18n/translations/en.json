@@ -13688,5 +13688,15 @@
   "ee904ce2d9eb12e8": "This image could not be loaded.",
   "3b4425712658dc07": "Allow T3 Code to add photos in Settings.",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
-  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment."
+  "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
+  "bfdf8db2738570cb": "delegation",
+  "d8116f5e5b16f329": "delegate permissions",
+  "0113f1438f131a82": "subagent",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "Override permissions for delegated tasks per provider and model. A mode explicitly requested by the delegating agent takes precedence.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "Permissions",
+  "84fc1036293dd1e9": "Remove override"
 }

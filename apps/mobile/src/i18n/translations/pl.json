@@ -14990,5 +14990,15 @@
   "ee904ce2d9eb12e8": "Nie udało się wczytać tego obrazu.",
   "3b4425712658dc07": "Zezwól aplikacji T3 Code na dodawanie zdjęć w Ustawieniach.",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "bfdf8db2738570cb": "delegowanie",
+  "d8116f5e5b16f329": "uprawnienia zadań oddelegowanych",
+  "0113f1438f131a82": "subagent",
+  "aefbf114a9f399ce": "Delegowanie",
+  "8b1593c76d44343b": "Wybierz jedno środowisko, aby edytować jego nadpisania.",
+  "d73e8ef7694e0de5": "Nadpisuje uprawnienia zadań oddelegowanych dla poszczególnych dostawców i modeli. Tryb wskazany wprost przez agenta delegującego ma pierwszeństwo.",
+  "0f0ef7cfca80f398": "Dodaj nadpisanie",
+  "3a6cc2ccead5e6d8": "Wszystkie modele",
+  "6b44b1afb92f3178": "Uprawnienia",
+  "84fc1036293dd1e9": "Usuń nadpisanie"
 }
