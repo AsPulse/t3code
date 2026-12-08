@@ -23151,5 +23151,51 @@
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
-  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement."
+  "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
+  "f8e598db22ecbb5d": "Déplacer vers la barre latérale de travail",
+  "e7c5186e5d0053f0": "Déplacer vers la barre latérale des bots",
+  "9fc199c12ecf9b38": [
+    "Retirer ",
+    ["name"],
+    " de l’espace de travail des bots ? Son fil sera conservé."
+  ],
+  "cc078274c1b47efe": "Espace de travail des bots",
+  "985da0da6a389f92": "Utiliser comme espace de travail des bots",
+  "287a83f2688989e5": "Cette connexion ne permet pas de modifier les paramètres de l’espace de travail des bots.",
+  "488b5f14a0b6ea79": "Principal",
+  "70f4473794d83cea": "Définir comme principal",
+  "47888fe745e37546": ["Modifier l’icône de ", ["name"]],
+  "2b866eaca681d0bd": "Ajouter un bot",
+  "70c4276eea57cad1": "Nom du bot",
+  "badc96dcb2bdfbe2": "Bots : Ouvrir le principal",
+  "6ab62de5edcfbad2": "Bots : Basculer",
+  "33db9717f03232b4": "Non lu",
+  "5f6659ddecd42dd4": "Mode de la barre latérale",
+  "c266fc4b66cdd435": "Travail",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "Bots avec des messages non lus",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tâche de bot en cours"],
+        "other": [["count"], " tâches de bots en cours"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Bots secondaires",
+  "373a698f1c83cdad": "Basculer la barre latérale des bots",
+  "310a0d0fe4dd3c90": "Ouvrir le bot principal",
+  "c3cf090269d3a00b": "Actualisation du contexte…",
+  "68a4c7ee3f1a0759": "Échec de l’actualisation du contexte",
+  "8715b6bf7d08a6bb": "Contexte actualisé",
+  "33c1c64b13b7c2ba": "Modifier le bot",
+  "1f457e2aead14735": "Rotation du contexte",
+  "2a9173d5e5f486f2": "Seuil de jetons",
+  "096f494c595b0672": "Délai d’inactivité (minutes)",
+  "ada76e3c89b9df77": "Nombre minimum de tours pour le renouvellement après inactivité",
+  "517327095d4fc523": "Renouveler le contexte avant l’expiration du cache du prompt",
+  "7f9306118f6d6f0e": "Prompt de passation",
+  "6c00abafc150c6ad": "Prompt de démarrage"
 }

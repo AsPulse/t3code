@@ -12534,7 +12534,6 @@
   "470e06009bb38fb8": "Unavailable · tap play to retry",
   "b3aaece85b792759": "Markdown image",
   "280c97ea2a4db41e": "Loading image…",
-  "ed052a9db03205a9": [["appName"], ", Threads"],
   "5576fbfe6ee82d77": "Loading threads…",
   "234faf7d865dd9e7": "Couldn't search thread messages",
   "de4527462589ccca": ["No threads in ", ["project"]],
@@ -13171,7 +13170,6 @@
   "32dfb3ede9a2a65f": "Edit navigation tabs",
   "abea4309fea8f0d0": "Navigation",
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
-  "d818bb7d6e141dec": "Threads",
   "266afba0a5935799": "Pulls",
   "d25bb6870d32fe56": [
     "Started",
@@ -13698,5 +13696,18 @@
   "0f0ef7cfca80f398": "Add override",
   "3a6cc2ccead5e6d8": "All models",
   "6b44b1afb92f3178": "Permissions",
-  "84fc1036293dd1e9": "Remove override"
+  "84fc1036293dd1e9": "Remove override",
+  "c3cf090269d3a00b": "Refreshing context…",
+  "68a4c7ee3f1a0759": "Context refresh failed",
+  "8715b6bf7d08a6bb": "Context refreshed",
+  "698df94cfb830a1c": "Search bots",
+  "10e74e852bfd2d9c": "No bot tasks yet",
+  "53563cbafe252288": "Tasks created by bots appear here.",
+  "aa1e61756b165695": [["name"], ", working"],
+  "8bd5a4608ac0cb31": [["name"], ", unread"],
+  "daa6d06a5026d3c6": "Resident bots",
+  "499b4ba4f746ef80": "Move to Bots",
+  "f9b41fb6fe92b616": "Move to Works",
+  "1f0f548f93a5e610": "Bots",
+  "7708ce41bb2bfb6f": "Works"
 }

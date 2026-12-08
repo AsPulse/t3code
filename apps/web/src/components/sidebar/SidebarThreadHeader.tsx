@@ -1,6 +1,7 @@
 import { useGT } from "gt-react";
 import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
+  useState,
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -16,8 +17,10 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuItemLabel, MenuSeparator } 
 import { useSearchQueryHistoryStore } from "../../searchQueryHistoryStore";
 
 export interface SidebarThreadHeaderProps {
+  active: boolean;
   hasProjects: boolean;
   projectScope: ReactNode;
+  showProjectScope?: boolean;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
@@ -34,8 +37,10 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
+  active,
   hasProjects,
   projectScope,
+  showProjectScope = true,
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
@@ -52,6 +57,8 @@ export function SidebarThreadHeader({
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const history = useSearchQueryHistoryStore();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  if (!active && historyOpen) setHistoryOpen(false);
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists = resultsVisible && activeSearchResultIndex < searchResultCount;
@@ -84,7 +91,7 @@ export function SidebarThreadHeader({
           className="min-w-0 flex-1"
         />
         {history.queries.length > 0 ? (
-          <Menu>
+          <Menu open={historyOpen} onOpenChange={setHistoryOpen}>
             <MenuTrigger
               render={
                 <Button size="icon-micro" variant="ghost-muted" aria-label={gt`Recent searches`} />
@@ -127,7 +134,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
-        {hasProjects ? projectScope : null}
+        {hasProjects && showProjectScope ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={

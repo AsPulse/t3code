@@ -2,6 +2,8 @@ import * as NodeSqlite from "node:sqlite";
 
 import { assert, it, vi } from "@effect/vitest";
 import {
+  BOT_TASK_TAG,
+  classifyBotWorkspaceThread,
   EnvironmentId,
   EventId,
   CommandId,
@@ -31,6 +33,7 @@ import {
   type ThreadPullRequestLink,
   isLiveSubagentShell,
   isListedThreadLineage,
+  isOlderSettledThreadShell,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -3120,6 +3123,7 @@ it.effect("SQL list older settled threads below a cursor", () =>
       readonly subagent?: boolean;
       readonly archived?: boolean;
       readonly snoozedUntilDay?: number;
+      readonly tags?: ReadonlyArray<string>;
     }) =>
       store.apply({
         id: EventId.make(`event:older:${input.name}`),
@@ -3151,52 +3155,87 @@ it.effect("SQL list older settled threads below a cursor", () =>
           settledOverride: input.settledDay === null ? null : "settled",
           settledAt: input.settledDay === null ? null : at(input.settledDay),
           snoozedUntil: input.snoozedUntilDay === undefined ? null : at(input.snoozedUntilDay),
+          ...(input.tags === undefined ? {} : { tags: input.tags }),
           lastVisitedAt: null,
           deletedAt: null,
         },
       });
     yield* createThread({ name: "a", settledDay: 5 });
-    yield* createThread({ name: "b", settledDay: 4 });
+    yield* createThread({ name: "b", settledDay: 4, tags: ["other", BOT_TASK_TAG] });
     yield* createThread({ name: "c", settledDay: 4 });
     yield* createThread({ name: "d", settledDay: 3, project: "project:b" });
-    yield* createThread({ name: "snoozed", settledDay: 2, snoozedUntilDay: 30 });
+    yield* createThread({
+      name: "snoozed",
+      settledDay: 2,
+      snoozedUntilDay: 30,
+      tags: ["bot:task-old"],
+    });
     yield* createThread({ name: "recent", settledDay: 20 });
     yield* createThread({ name: "unsettled", settledDay: null });
     yield* createThread({ name: "child", settledDay: 1, subagent: true });
     yield* createThread({ name: "archived", settledDay: 1, archived: true });
 
+    const botWorkspace = {
+      projects: new Set([ProjectId.make("project:b")]),
+      residents: new Set([id("c")]),
+    };
     const list = (
       before: { readonly settledAt: string; readonly threadId?: ThreadId },
       limit: number,
       projectIds?: ReadonlyArray<ProjectId>,
-    ) => store.listOlderSettledThreads({ before, projectIds, limit });
+      space?: "work" | "bots",
+    ) => store.listOlderSettledThreads({ before, projectIds, limit, space, botWorkspace });
     const before = { settledAt: DateTime.formatIso(at(10)) };
     const first = yield* list(before, 2);
     assert.deepEqual(first, { threadIds: [id("a"), id("b")], counts: [] });
+    const firstBotPage = yield* list(before, 1, undefined, "bots");
+    assert.deepEqual(firstBotPage.threadIds, [id("b")]);
+    const workPage = yield* list(before, 10, undefined, "work");
+    assert.deepEqual(workPage.threadIds, [id("a"), id("snoozed")]);
     assert.sameDeepMembers(
-      [...(yield* list(before, 0)).counts],
+      [...(yield* list(before, 0, undefined, "bots")).counts],
       [
-        { projectId: ProjectId.make("project:a"), count: 4 },
-        { projectId: ProjectId.make("project:b"), count: 1 },
+        { projectId: ProjectId.make("project:a"), count: 4, spaces: { work: 2, bots: 1 } },
+        { projectId: ProjectId.make("project:b"), count: 1, spaces: { work: 0, bots: 1 } },
       ],
     );
     // A cursor without an id is strict, as the snapshot's cut is: the day-4 tie is not counted.
     assert.sameDeepMembers(
       [...(yield* list({ settledAt: DateTime.formatIso(at(4)) }, 0)).counts],
       [
-        { projectId: ProjectId.make("project:a"), count: 1 },
-        { projectId: ProjectId.make("project:b"), count: 1 },
+        { projectId: ProjectId.make("project:a"), count: 1, spaces: { work: 1, bots: 0 } },
+        { projectId: ProjectId.make("project:b"), count: 1, spaces: { work: 0, bots: 1 } },
       ],
     );
     // The cursor is the last row: the tie on day 4 continues by id.
-    const next = yield* list({ settledAt: DateTime.formatIso(at(4)), threadId: id("b") }, 10);
+    const cursor = { settledAt: DateTime.formatIso(at(4)), threadId: id("b") };
+    const next = yield* list(cursor, 10);
     assert.deepEqual(next.threadIds, [id("c"), id("d"), id("snoozed")]);
+    const nextBotPage = yield* list(cursor, 10, undefined, "bots");
+    assert.deepEqual(nextBotPage.threadIds, [id("d")]);
+
+    const classified = (yield* store.listActiveShellIndex())
+      .filter((row) => isOlderSettledThreadShell(row, DateTime.toEpochMillis(at(10))))
+      .map((row) => ({
+        id: row.id,
+        kind: classifyBotWorkspaceThread(row, botWorkspace.projects, botWorkspace.residents),
+      }));
+    assert.sameMembers(
+      [...firstBotPage.threadIds, ...nextBotPage.threadIds],
+      classified
+        .filter(({ kind }) => kind === "bot-workspace" || kind === "bot-task")
+        .map(({ id }) => id),
+    );
+    assert.sameMembers(
+      [...workPage.threadIds],
+      classified.filter(({ kind }) => kind === "work").map(({ id }) => id),
+    );
     assert.deepEqual(yield* list(before, 25, []), { threadIds: [], counts: [] });
     yield* assertShellIndexCoversShells();
     const scoped = yield* list(before, 0, [ProjectId.make("project:b")]);
     assert.deepEqual(scoped, {
       threadIds: [],
-      counts: [{ projectId: ProjectId.make("project:b"), count: 1 }],
+      counts: [{ projectId: ProjectId.make("project:b"), count: 1, spaces: { work: 0, bots: 1 } }],
     });
   }).pipe(Effect.provide(layerTest)),
 );

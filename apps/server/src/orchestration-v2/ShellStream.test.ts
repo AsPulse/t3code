@@ -6,6 +6,7 @@ import type {
   OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import {
+  BOT_TASK_TAG,
   OrchestrationV2ShellStreamItem as ShellStreamItemSchema,
   ProjectId,
   ProviderInstanceId,
@@ -360,7 +361,15 @@ describe("omitOlderSettledShells", () => {
     });
   const newest = Array.from({ length: 25 }, (_, index) => row(`new-${index}`, index / 10));
   const omit = (threads: ReadonlyArray<OrchestrationV2ThreadShell>) =>
-    omitOlderSettledShells({ threads, snapshotSequence: 7, now });
+    omitOlderSettledShells({
+      threads,
+      snapshotSequence: 7,
+      now,
+      botWorkspace: {
+        projects: new Set([ProjectId.make("project-b")]),
+        residents: new Set([ThreadId.make("resident")]),
+      },
+    });
 
   it("keeps the 25 newest settled threads and counts the rest per project", () => {
     const sideChat = row("side-chat", 0, {
@@ -375,6 +384,8 @@ describe("omitOlderSettledShells", () => {
       ...newest,
       sideChat,
       row("old", 30),
+      row("task", 35, { tags: ["other", BOT_TASK_TAG] }),
+      row("resident", 35, { tags: [BOT_TASK_TAG] }),
       row("b-old", 40),
       row("unsettled", null),
     ]);
@@ -387,8 +398,8 @@ describe("omitOlderSettledShells", () => {
       before: DateTime.formatIso(DateTime.makeUnsafe(100 * DAY - 2.4 * DAY)),
       asOfSequence: 7,
       counts: [
-        { projectId: "project-a", count: 1 },
-        { projectId: "project-b", count: 1 },
+        { projectId: "project-a", count: 3, spaces: { work: 1, bots: 1 } },
+        { projectId: "project-b", count: 1, spaces: { work: 0, bots: 1 } },
       ],
     });
   });
@@ -430,7 +441,9 @@ describe("omitOlderSettledShells", () => {
       "side-chat-parent",
       "side-chat",
     ]);
-    expect(result.olderSettled.counts).toEqual([{ projectId: "project-a", count: 5 }]);
+    expect(result.olderSettled.counts).toEqual([
+      { projectId: "project-a", count: 5, spaces: { work: 5, bots: 0 } },
+    ]);
   });
 });
 

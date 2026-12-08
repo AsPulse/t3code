@@ -6,6 +6,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { use } from "react";
 
+import type { ThreadListSpace } from "../../../state/botWorkspace";
 import { scopedThreadKey } from "../../../lib/scopedEntities";
 import { uuidv4 } from "../../../lib/uuid";
 import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-context";
@@ -14,6 +15,7 @@ import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../adaptive-w
 import { openSettings } from "../../settings/settings-navigation";
 import { ThreadNavigationSidebar } from "../../threads/ThreadNavigationSidebar";
 import { useOpenThreadPullRequests } from "../../threads/use-open-thread-pull-requests";
+import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
 import { useSelectWorkspaceDetail } from "./useSelectWorkspaceDetail";
 
 type Route = { readonly name: string; readonly params?: object };
@@ -42,11 +44,17 @@ function selectedThreadKey(state: { readonly index: number; readonly routes: rea
 }
 
 /** The thread list in the workspace's sidebar column. */
-export function WorkspaceThreadSidebar() {
+export function WorkspaceThreadSidebar({ space }: { readonly space?: ThreadListSpace }) {
+  const selectedSpace = useWorkspaceTabsSelector((state) =>
+    state.selectedTab === "bots" ? "bots" : "work",
+  );
+  const listSpace = space ?? selectedSpace ?? "work";
+  const tab = listSpace === "bots" ? "bots" : "threads";
+  const workspace = useWorkspaceTabControls();
+  const searchQuery = useWorkspaceTabsSelector((state) => state.tabs[tab].query) ?? "";
   const navigation = useNavigation();
-  const { layout, setPrimarySidebarSearchQuery, revealPrimarySidebar, openWorkspaceTab } =
-    useAdaptiveWorkspaceLayout();
-  const { panes, primarySidebarSearchQuery } = useWorkspacePaneState();
+  const { layout, revealPrimarySidebar, openWorkspaceTab } = useAdaptiveWorkspaceLayout();
+  const { panes } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
   const openThreadPullRequests = useOpenThreadPullRequests();
   const selectedThread = useNavigationState(selectedThreadKey);
@@ -57,6 +65,7 @@ export function WorkspaceThreadSidebar() {
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   return (
     <ThreadNavigationSidebar
+      space={listSpace}
       width={layout.listPaneWidth ?? 0}
       visible={panes.primarySidebarVisible && tabActive}
       onRequestVisibility={revealPrimarySidebar}
@@ -93,8 +102,8 @@ export function WorkspaceThreadSidebar() {
       }
       onOpenThread={selectThreadRoute}
       onOpenThreadPullRequests={openThreadPullRequests}
-      onSearchQueryChange={setPrimarySidebarSearchQuery}
-      searchQuery={primarySidebarSearchQuery}
+      onSearchQueryChange={(query) => workspace?.dispatch({ type: "query", tab, query })}
+      searchQuery={searchQuery}
     />
   );
 }
