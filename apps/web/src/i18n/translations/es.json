@@ -9638,6 +9638,7 @@
   ],
   "6535a3ef7ba9a4f6": ["Clic para poner en cola, ", ["modifier"], "-clic para redirigir"],
   "5bd30d8401172eb3": ["Resumir ", ["tokens"], " tokens del historial y enviar"],
+  "a770f891b9708966": "Clic derecho para elegir poner en cola o redirigir",
   "b0ddc339e97e7f96": ["Compactar ", ["tokens"], " tokens del historial antes de enviar"],
   "5f76b92791b4a117": ["El próximo envío conserva los ", ["tokens"], " tokens."],
   "9019ea486c8c2827": ["El próximo envío compacta primero ", ["tokens"], " tokens."],
