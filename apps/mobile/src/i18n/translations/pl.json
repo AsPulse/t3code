@@ -13759,7 +13759,6 @@
   "470e06009bb38fb8": "Niedostępne · dotknij odtwórz, aby ponowić",
   "b3aaece85b792759": "Obraz Markdown",
   "280c97ea2a4db41e": "Ładowanie obrazu…",
-  "ed052a9db03205a9": [["appName"], ", Wątki"],
   "5576fbfe6ee82d77": "Ładowanie wątków…",
   "234faf7d865dd9e7": "Nie udało się przeszukać wiadomości wątku",
   "de4527462589ccca": ["Brak wątków w ", ["project"]],
@@ -14433,7 +14432,6 @@
   "32dfb3ede9a2a65f": "Edytuj karty nawigacji",
   "abea4309fea8f0d0": "Nawigacja",
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
-  "d818bb7d6e141dec": "Wątki",
   "266afba0a5935799": "Pulle",
   "d25bb6870d32fe56": [
     "Rozpoczęto",
@@ -14993,5 +14991,15 @@
   "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
   "c3cf090269d3a00b": "Odświeżanie kontekstu…",
   "68a4c7ee3f1a0759": "Nie udało się odświeżyć kontekstu",
-  "8715b6bf7d08a6bb": "Kontekst odświeżony"
+  "8715b6bf7d08a6bb": "Kontekst odświeżony",
+  "698df94cfb830a1c": "Szukaj botów",
+  "10e74e852bfd2d9c": "Brak zadań botów",
+  "53563cbafe252288": "Tutaj pojawiają się zadania utworzone przez boty.",
+  "aa1e61756b165695": [["name"], ", pracuje"],
+  "8bd5a4608ac0cb31": [["name"], ", nieprzeczytane"],
+  "daa6d06a5026d3c6": "Boty rezydentne",
+  "499b4ba4f746ef80": "Przenieś do sekcji Boty",
+  "f9b41fb6fe92b616": "Przenieś do sekcji Praca",
+  "1f0f548f93a5e610": "Boty",
+  "7708ce41bb2bfb6f": "Praca"
 }

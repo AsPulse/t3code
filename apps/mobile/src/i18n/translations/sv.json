@@ -12633,7 +12633,6 @@
   "470e06009bb38fb8": "Inte tillgängligt · tryck på spela för att försöka igen",
   "b3aaece85b792759": "Markdown-bild",
   "280c97ea2a4db41e": "Läser in bild…",
-  "ed052a9db03205a9": [["appName"], ", trådar"],
   "5576fbfe6ee82d77": "Läser in trådar…",
   "234faf7d865dd9e7": "Kunde inte söka i trådmeddelanden",
   "de4527462589ccca": ["Inga trådar i ", ["project"]],
@@ -13244,7 +13243,6 @@
   "32dfb3ede9a2a65f": "Redigera navigeringsflikar",
   "abea4309fea8f0d0": "Navigering",
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
-  "d818bb7d6e141dec": "Trådar",
   "266afba0a5935799": "PR",
   "d25bb6870d32fe56": [
     "Startad",
@@ -13756,5 +13754,15 @@
   "8aa9ad39cfb09049": "Reläet begränsar uppdateringar av agentaktivitet från den här miljön.",
   "c3cf090269d3a00b": "Uppdaterar kontext…",
   "68a4c7ee3f1a0759": "Kontexten kunde inte uppdateras",
-  "8715b6bf7d08a6bb": "Kontexten har uppdaterats"
+  "8715b6bf7d08a6bb": "Kontexten har uppdaterats",
+  "698df94cfb830a1c": "Sök botar",
+  "10e74e852bfd2d9c": "Inga botuppgifter ännu",
+  "53563cbafe252288": "Uppgifter som botar skapar visas här.",
+  "aa1e61756b165695": [["name"], ", arbetar"],
+  "8bd5a4608ac0cb31": [["name"], ", oläst"],
+  "daa6d06a5026d3c6": "Permanenta botar",
+  "499b4ba4f746ef80": "Flytta till Botar",
+  "f9b41fb6fe92b616": "Flytta till Arbete",
+  "1f0f548f93a5e610": "Botar",
+  "7708ce41bb2bfb6f": "Arbete"
 }

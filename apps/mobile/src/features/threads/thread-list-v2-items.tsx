@@ -1,3 +1,4 @@
+import type { resolveBotMove } from "@t3tools/client-runtime/state/bot-workspace";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -1099,7 +1100,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     pr: ThreadPrPresentation,
   ) => void;
   readonly onDeleteThread: (thread: EnvironmentThreadShell) => void;
-  readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
+  readonly onNewThreadOnBranch?: ((thread: EnvironmentThreadShell) => void) | undefined;
+  readonly botMove?: ReturnType<typeof resolveBotMove>;
+  readonly onSetBotTask?: (thread: EnvironmentThreadShell, tagged: boolean) => void;
   readonly onRenameThread: (thread: EnvironmentThreadShell) => void;
   readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => void;
   readonly onSettleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -1150,6 +1153,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     onRenameThread,
     onRegenerateThreadTitle,
     onNewThreadOnBranch,
+    onSetBotTask,
     onSettleThread,
     onSnoozeThread,
     onUnsnoozeThread,
@@ -1493,6 +1497,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle,
     ],
   );
+  const botMove = props.canOperateThread ? props.botMove : null;
   const menuActions = useMemo<MenuAction[]>(() => {
     const nested = Platform.OS === "ios";
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
@@ -1509,12 +1514,21 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             },
           ]
         : []),
-      ...(thread.branch
+      ...(thread.branch && onNewThreadOnBranch
         ? [
             {
               id: "new-thread-on-branch",
               title: getThreadListV2NewBranchMenuTitle(thread.branch, m),
               image: "square.and.pencil",
+            },
+          ]
+        : []),
+      ...(botMove
+        ? [
+            {
+              id: botMove,
+              title: botMove === "move-to-bots" ? gt`Move to Bots` : gt`Move to Works`,
+              image: botMove === "move-to-bots" ? "cpu" : "text.bubble",
             },
           ]
         : []),
@@ -1627,6 +1641,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     canContinueElsewhere,
     canMoveWorkspace,
     onStartMultiSelect,
+    onNewThreadOnBranch,
+    botMove,
     thread.runtime,
     canUnsettle,
     pinMenuItems,
@@ -1646,7 +1662,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         onStartMultiSelect?.(thread);
         return;
       }
-      if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
+      if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch?.(thread);
+      if (botMove && nativeEvent.event === botMove)
+        onSetBotTask?.(thread, botMove === "move-to-bots");
       if (nativeEvent.event === "settle") handleSettle();
       if (nativeEvent.event === "unsettle") handleUnsettle();
       if (nativeEvent.event === "unsnooze") handleUnsnooze();
@@ -1724,6 +1742,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       gt,
       m,
       onNewThreadOnBranch,
+      onSetBotTask,
+      botMove,
       onStartMultiSelect,
       thread,
       navigation,

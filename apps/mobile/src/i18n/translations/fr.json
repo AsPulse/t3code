@@ -12783,7 +12783,6 @@
   "470e06009bb38fb8": "Indisponible · touchez Lecture pour réessayer",
   "b3aaece85b792759": "Image Markdown",
   "280c97ea2a4db41e": "Chargement de l’image…",
-  "ed052a9db03205a9": [["appName"], ", Conversations"],
   "5576fbfe6ee82d77": "Chargement des fils…",
   "234faf7d865dd9e7": "Impossible de rechercher dans les messages des fils",
   "de4527462589ccca": ["Aucun fil dans ", ["project"]],
@@ -13427,7 +13426,6 @@
   "32dfb3ede9a2a65f": "Modifier les onglets de navigation",
   "abea4309fea8f0d0": "Navigation",
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
-  "d818bb7d6e141dec": "Conversations",
   "266afba0a5935799": "PR",
   "d25bb6870d32fe56": [
     "Démarré",
@@ -13951,5 +13949,15 @@
   "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
   "c3cf090269d3a00b": "Actualisation du contexte…",
   "68a4c7ee3f1a0759": "Échec de l’actualisation du contexte",
-  "8715b6bf7d08a6bb": "Contexte actualisé"
+  "8715b6bf7d08a6bb": "Contexte actualisé",
+  "698df94cfb830a1c": "Rechercher des bots",
+  "10e74e852bfd2d9c": "Aucune tâche de bot pour le moment",
+  "53563cbafe252288": "Les tâches créées par les bots apparaissent ici.",
+  "aa1e61756b165695": [["name"], ", en cours"],
+  "8bd5a4608ac0cb31": [["name"], ", non lu"],
+  "daa6d06a5026d3c6": "Bots résidents",
+  "499b4ba4f746ef80": "Déplacer vers Bots",
+  "f9b41fb6fe92b616": "Déplacer vers Travail",
+  "1f0f548f93a5e610": "Bots",
+  "7708ce41bb2bfb6f": "Travail"
 }
