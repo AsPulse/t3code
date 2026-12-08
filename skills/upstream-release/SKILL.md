@@ -165,6 +165,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
      - **`port`（継続移植）**: `<NEW>` 向けに移植・追従する設計にしてください。
 3. **設計と GPT-6 Astra への相談（積極利用可）**:
    - コードを読み、`<NEW>` に対する最小かつ本質的な対応方針とスコープを確定してください（元のコミット構造を活かすか、構造変更に合わせて整理するかも決める）。
+   - 元の carry に、同じ carry の前のコミットを直す後追い修正（`fixup!` コミットを含む）が混ざっていれば、直す対象のコミットに畳んだ構成で載せ直してください。前のコミットを土台にした別の機能は分けたままにします（`meta:README.md` の「パッチに修正を足す」）。
    - 上流の仕様・既存コードとの相互作用・コンフリクト解消方針・エッジケースに少しでも不安がある場合は、**実装前でも実装後でも** `delegate_task` で GPT-6 Astra に積極的に consult してください:
      - `target`: `{ providerInstanceId: "codex", model: "gpt-6-astra", options: { reasoningEffort: "high" } }`
      - `isolation`: `"shared"`

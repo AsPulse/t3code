@@ -113,6 +113,26 @@ git switch -c carry/<name> <現在のベースのタグ>
 
 始めたら `series` に 1 行足して、`meta` にコミットします。
 
+## パッチに修正を足す
+
+`carry/*` は 1 コミットを 1 つの機能にそろえます。同じブランチの前のコミットを直す修正は、別のコミットとして残さず、直す対象のコミットに畳みます。修正が別のコミットのままだと、追従で元のコミットを書き直すたびに、修正のコミットも同じ箇所で書き直すことになります。
+
+修正は fixup コミットとして積みます。畳んだあとのメッセージも直したいときは、`--fixup=amend:<直すコミット>` を使います。
+
+```sh
+git commit --fixup=<直すコミット>
+```
+
+fixup コミットは、次の追従の rebase で畳まれます（手順 2 の `--autosquash`）。すぐに畳むときは、今のベースのタグに対して rebase します。ベースは変わらないので、ツリーは畳む前と同じになります。
+
+```sh
+git rebase --autosquash <現在のベースのタグ> carry/<name>
+git diff ORIG_HEAD HEAD   # 何も表示されなければ中身は同じ
+git push --force-with-lease origin carry/<name>
+```
+
+前のコミットを土台にした別の機能は、分けたままにします。upstream が一部の機能だけを取り込んだとき、そのコミットだけを外せます。
+
 ## upstream のリリースに追従する
 
 エージェントに追従作業を任せるときは `upstream-release` skill（[`skills/upstream-release/SKILL.md`](./skills/upstream-release/SKILL.md)）を使います。以下は手動で進めるときのリファレンス手順です。
@@ -128,10 +148,10 @@ git tag -l 'v*' --sort=-v:refname | grep -v nightly | head -3
 
 ### 2. 各パッチを rebase する
 
-`series` に載っているブランチを 1 本ずつ rebase します。古いタグは新しいタグの祖先なので、`--onto` を指定しなくても自分のコミットだけが載せ替わります。
+`series` に載っているブランチを 1 本ずつ rebase します。古いタグは新しいタグの祖先なので、`--onto` を指定しなくても自分のコミットだけが載せ替わります。`fixup!` のコミットが残っていれば、`--autosquash` が直す対象のコミットに畳みます。
 
 ```sh
-git rebase --update-refs "$NEW" carry/<name>
+git rebase --autosquash --update-refs "$NEW" carry/<name>
 ```
 
 コンフリクトが出たら、そのブランチの中で解きます。どの機能の問題かがブランチ名で分かります。
