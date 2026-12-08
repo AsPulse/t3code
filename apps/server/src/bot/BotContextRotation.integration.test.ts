@@ -3,6 +3,7 @@ import { assert, it } from "@effect/vitest";
 import {
   BotId,
   CommandId,
+  EventId,
   MessageId,
   ProjectId,
   ProviderDriverKind,
@@ -19,17 +20,22 @@ import {
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import { planProjectCommand } from "../orchestration-v2/ProjectCommands.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
@@ -355,6 +361,184 @@ const watchFlush = watch(
     event.type === "message.updated" && event.payload.maintenance === "bot_context_rotation",
 );
 
+const bootstrapWorkspace = checkpointWorkspace("bot-bootstrap", {
+  "bootstrap.mjs": `
+import { appendFileSync, readFileSync, realpathSync } from "node:fs";
+const input = JSON.parse(readFileSync(0, "utf8"));
+const keys = ["T3_BOT_ID", "T3_BOT_NAME", "T3_BOT_ROLE", "T3_PROJECT_ID", "T3_THREAD_ID", "T3_BOOTSTRAP_TRIGGER"];
+appendFileSync("bootstrap-runs", input.trigger + "\\n");
+switch (process.argv[2]) {
+  case "nonzero":
+    console.log("discard this");
+    process.exitCode = 1;
+    break;
+  case "blank":
+    console.log("   ");
+    break;
+  case "oversized":
+    console.log("x".repeat(256 * 1024 + 1));
+    break;
+  case "timeout":
+    console.log("discard partial output");
+    setInterval(() => {}, 1000);
+    break;
+  default:
+    console.log("  " + JSON.stringify({
+      input,
+      env: keys.map((key) => process.env[key]),
+      cwd: realpathSync(process.cwd()),
+      inheritedPath: Boolean(process.env.PATH ?? process.env.Path),
+    }) + "  ");
+}
+`,
+});
+
+const registerBootstrapProject = Effect.fn("BotContextRotationTest.registerProject")(function* (
+  workspaceRoot: string,
+) {
+  const sink = yield* EventSink.EventSinkV2;
+  const now = yield* DateTime.now;
+  const commandId = CommandId.make("register-bootstrap-project");
+  const planned = planProjectCommand({
+    command: { type: "project.create", commandId, projectId, title: "Bot project", workspaceRoot },
+    state: { project: undefined, workspaceOwner: undefined },
+    eventId: EventId.make("bootstrap-project-created"),
+    now,
+  });
+  if (Result.isFailure(planned)) return yield* Effect.die(planned.failure);
+  yield* sink.commitProjectCommand({
+    commandId,
+    projectId,
+    commandType: "project.create",
+    acceptedAt: now,
+    event: planned.success,
+  });
+});
+
+const assertCommandContext = Effect.fn("BotContextRotationTest.assertCommandContext")(function* (
+  turn: Turn,
+  cwd: string,
+  trigger: "initial" | "rotation",
+  flushSummary: string | null,
+  text: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const [context, request] = turn.message.text.split("\n\nUser message:\n");
+  assert.equal(request, text);
+  assert.deepEqual(JSON.parse(context ?? ""), {
+    input: {
+      trigger,
+      botId,
+      botName: "Rotation bot",
+      botRole: "primary",
+      projectId,
+      threadId,
+      bootstrapPrompt,
+      flushSummary,
+    },
+    env: [botId, "Rotation bot", "primary", projectId, threadId, trigger],
+    cwd: yield* fs.realPath(cwd),
+    inheritedPath: true,
+  });
+  assert.equal(context, context?.trim());
+});
+
+it.effect("bootstraps a bot's first turn in the project root and skips its second turn", () =>
+  Effect.gen(function* () {
+    const test = yield* fixture();
+    const cwd = yield* bootstrapWorkspace;
+    yield* Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      yield* registerBootstrapProject(cwd);
+      yield* configure({ bootstrapCommand: "node bootstrap.mjs inspect" });
+      yield* create(test.cwd);
+      yield* send("First prompt");
+      const first = yield* test.takeStart();
+      yield* assertCommandContext(first, cwd, "initial", null, "First prompt");
+      yield* test.finish(first, "Initial answer");
+
+      yield* send("Second prompt");
+      assert.equal((yield* test.takeStart()).message.text, "Second prompt");
+      assert.equal(yield* fs.readFileString(`${cwd}/bootstrap-runs`), "initial\n");
+    }).pipe(Effect.provide(Layer.merge(test.layer(), NodeServices.layer)));
+  }),
+);
+
+it.effect.each([
+  { kind: "scheduled", extra: { scheduledTaskId: ScheduledTaskId.make("first-check") } },
+  { kind: "maintenance", extra: { maintenance: "bot_context_rotation" } },
+] satisfies ReadonlyArray<{ kind: string; extra: NonNullable<Parameters<typeof send>[1]> }>)(
+  "does not run the bootstrap command on a first $kind turn",
+  ({ extra }) =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      const cwd = yield* bootstrapWorkspace;
+      yield* Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        yield* registerBootstrapProject(cwd);
+        yield* configure({ bootstrapCommand: "node bootstrap.mjs inspect" });
+        yield* create(test.cwd);
+        yield* send("Background prompt", extra);
+        const first = yield* test.takeStart();
+        assert.isFalse(yield* fs.exists(`${cwd}/bootstrap-runs`));
+
+        if (extra.scheduledTaskId !== undefined) {
+          yield* test.finish(first, "Check complete");
+          yield* send("First user prompt");
+          assert.equal((yield* test.takeStart()).message.text, "First user prompt");
+          assert.isFalse(yield* fs.exists(`${cwd}/bootstrap-runs`));
+        }
+      }).pipe(Effect.provide(Layer.merge(test.layer(), NodeServices.layer)));
+    }),
+);
+
+it.effect.each(["nonzero", "blank", "oversized", "timeout"])(
+  "keeps both turns startable when bootstrap fails with %s",
+  (mode) =>
+    Effect.gen(function* () {
+      const test = yield* fixture();
+      const cwd = yield* bootstrapWorkspace;
+      yield* Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const takeBootstrapStart = Effect.fn("BotContextRotationTest.takeBootstrapStart")(
+          function* () {
+            if (mode !== "timeout") return yield* test.takeStart();
+
+            const ready = yield* Deferred.make<void>();
+            const launched = yield* fs
+              .watch(cwd, { onReady: () => Deferred.doneUnsafe(ready, Exit.void) })
+              .pipe(
+                Stream.filter((event) => event.path === "bootstrap-runs"),
+                Stream.take(1),
+                Stream.runDrain,
+                Effect.forkChild,
+              );
+            yield* Deferred.await(ready);
+            const start = yield* test.takeStart().pipe(Effect.forkChild);
+            yield* Fiber.join(launched);
+            yield* TestClock.adjust("10 seconds");
+            return yield* Fiber.join(start);
+          },
+        );
+        yield* registerBootstrapProject(cwd);
+        yield* configure({ bootstrapCommand: `node bootstrap.mjs ${mode}` });
+        yield* create(test.cwd);
+        yield* send("Initial prompt");
+        const initial = yield* takeBootstrapStart();
+        assert.equal(initial.message.text, "Initial prompt");
+        yield* test.finish(initial, "Initial response");
+
+        yield* send(flushPrompt, { maintenance: "bot_context_rotation" });
+        const flush = yield* test.takeStart();
+        yield* test.finish(flush, summary);
+        const text = "Resume after flush";
+        const messageId = yield* send(text);
+        yield* assertBootstrap(yield* takeBootstrapStart(), messageId, text, flush);
+        assert.equal(yield* fs.readFileString(`${cwd}/bootstrap-runs`), "initial\nrotation\n");
+      }).pipe(Effect.provide(Layer.merge(test.layer(), NodeServices.layer)));
+    }),
+);
+
 it.effect("rotates at the token threshold before the idle turn minimum and hands off", () =>
   Effect.gen(function* () {
     const test = yield* fixture();
@@ -629,14 +813,17 @@ it.effect(
     }),
 );
 
-it.effect("carries a handoff past a completed scheduled text turn", () =>
+it.effect("bootstraps a rotation handoff past a completed scheduled text turn", () =>
   Effect.gen(function* () {
     const test = yield* fixture();
+    const cwd = yield* bootstrapWorkspace;
     yield* Effect.gen(function* () {
-      yield* configure();
+      const fs = yield* FileSystem.FileSystem;
+      yield* registerBootstrapProject(cwd);
       yield* create(test.cwd);
       yield* send("Normal prompt");
       yield* test.finish(yield* test.takeStart(), "Normal answer");
+      yield* configure({ bootstrapCommand: "node bootstrap.mjs inspect" });
       yield* send(flushPrompt, { maintenance: "bot_context_rotation" });
       const flush = yield* test.takeStart();
       yield* test.finish(flush, summary);
@@ -649,9 +836,12 @@ it.effect("carries a handoff past a completed scheduled text turn", () =>
       yield* test.finish(scheduled, "Check complete");
 
       const text = "Continue after the scheduled check";
-      const messageId = yield* send(text);
-      yield* assertBootstrap(yield* test.takeStart(), messageId, text, flush);
-    }).pipe(Effect.provide(test.layer()));
+      yield* send(text);
+      const started = yield* test.takeStart();
+      yield* assertCommandContext(started, cwd, "rotation", summary, text);
+      assert.notEqual(started.providerThread.id, flush.providerThread.id);
+      assert.equal(yield* fs.readFileString(`${cwd}/bootstrap-runs`), "rotation\n");
+    }).pipe(Effect.provide(Layer.merge(test.layer(), NodeServices.layer)));
   }),
 );
 

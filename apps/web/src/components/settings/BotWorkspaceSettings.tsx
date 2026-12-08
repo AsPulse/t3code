@@ -6,6 +6,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  BOT_BOOTSTRAP_COMMAND_MAX_LENGTH,
   BOT_ROTATION_PROMPT_MAX_LENGTH,
   type BotEntry,
   type BotUpsertInput,
@@ -56,6 +57,7 @@ function editBot(bot?: BotEntry) {
     enabled: bot?.contextRotation?.enabled ?? false,
     flushPrompt: bot?.contextRotation?.flushPrompt ?? "",
     bootstrapPrompt: bot?.contextRotation?.bootstrapPrompt ?? "",
+    bootstrapCommand: bot?.contextRotation?.bootstrapCommand ?? "",
     tokenThreshold: bot?.contextRotation?.tokenThreshold?.toString() ?? "",
     idleMinutes: bot?.contextRotation?.idleMinutes?.toString() ?? "",
     minIdleTurns: bot?.contextRotation?.minIdleTurns?.toString() ?? "",
@@ -167,11 +169,13 @@ export function BotWorkspaceSettings({
     if (!canSave) return;
     const { bot, name, enabled, flushPrompt, bootstrapPrompt, rotateBeforeCacheExpires } =
       botEditor;
+    const bootstrapCommand = botEditor.bootstrapCommand.trim();
     const hasRotation =
       bot?.contextRotation !== undefined ||
       enabled ||
       flushPrompt !== "" ||
       bootstrapPrompt !== "" ||
+      bootstrapCommand !== "" ||
       rotateBeforeCacheExpires ||
       tokenThreshold !== undefined ||
       idleMinutes !== undefined ||
@@ -185,6 +189,7 @@ export function BotWorkspaceSettings({
               enabled,
               flushPrompt,
               bootstrapPrompt,
+              ...(bootstrapCommand === "" ? {} : { bootstrapCommand }),
               rotateBeforeCacheExpires,
               ...(tokenThreshold === undefined ? {} : { tokenThreshold }),
               ...(idleMinutes === undefined ? {} : { idleMinutes }),
@@ -399,6 +404,22 @@ export function BotWorkspaceSettings({
                             setBotEditor({
                               ...botEditor,
                               bootstrapPrompt: event.currentTarget.value,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor={`${rotationId}-bootstrap-command`}>
+                          {gt`Bootstrap command`}
+                        </Label>
+                        <Input
+                          id={`${rotationId}-bootstrap-command`}
+                          maxLength={BOT_BOOTSTRAP_COMMAND_MAX_LENGTH}
+                          value={botEditor.bootstrapCommand}
+                          onChange={(event) =>
+                            setBotEditor({
+                              ...botEditor,
+                              bootstrapCommand: event.currentTarget.value,
                             })
                           }
                         />

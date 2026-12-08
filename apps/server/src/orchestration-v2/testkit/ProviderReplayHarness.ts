@@ -10,6 +10,7 @@ import type {
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
@@ -21,6 +22,8 @@ import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ProcessRunner from "../../processRunner.ts";
+import * as ProjectService from "../../project/ProjectService.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ThreadManagementService from "../ThreadManagementService.ts";
@@ -492,6 +495,25 @@ export function layerWithRegistry<Error>(
         layerEventSinkProvided,
         IdAllocator.layer,
         layerStores,
+        ProcessRunner.layer,
+        Layer.unwrap(
+          Effect.map(ProjectStore.ProjectStoreV2, (projects) =>
+            Layer.mock(ProjectService.ProjectService)({
+              getById: (id, options) =>
+                projects.get(id, options).pipe(
+                  Effect.map(Option.map((row) => ({ ...row, id }))),
+                  Effect.mapError(
+                    (cause) =>
+                      new ProjectService.ProjectOperationError({
+                        operation: "read-project",
+                        projectId: id,
+                        cause,
+                      }),
+                  ),
+                ),
+            }),
+          ),
+        ).pipe(Layer.provide(layerStores)),
         layerProviderSessionManagerProvided,
         Layer.mock(ProviderAuthService.ProviderAuthService)({
           tryHandlePromptCommand: () => Effect.succeed(false),
