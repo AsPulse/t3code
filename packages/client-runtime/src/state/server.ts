@@ -96,6 +96,8 @@ import { mFallback, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
+import { createBotWorkspaceCommands } from "./botWorkspaceCommands.ts";
+
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
 
 export function diagnosticsHistorySinceTimestamp(
@@ -2440,6 +2442,7 @@ export function createServerEnvironmentAtoms<R, E>(
         );
       },
     }),
+    bots: createBotWorkspaceCommands(runtime, configScheduler),
     updateSettings,
     mutateProviderInstance: updateSettings,
     prepareAcpRegistryAgent: createEnvironmentRpcCommand(runtime, {
