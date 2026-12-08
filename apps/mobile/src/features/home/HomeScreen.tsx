@@ -11,7 +11,7 @@ import {
   type BotWorkspaceIndex,
 } from "@t3tools/client-runtime/state/bot-workspace";
 import type { ThreadListSpace } from "../../state/botWorkspace";
-import { ResidentBots } from "../threads/ResidentBots";
+import { BotListHeader } from "../threads/ResidentBots";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
@@ -508,6 +508,7 @@ export function HomeScreen(props: HomeScreenProps) {
     items: threadListV2Items,
     contentOnlyThreadKeys,
     olderSettledShelf,
+    botTaskCount,
   } = useThreadListV2({
     ...(props.botIndex.workspaces.length > 0 ? { space: props.space } : {}),
     threads: props.threads,
@@ -750,6 +751,7 @@ export function HomeScreen(props: HomeScreenProps) {
         onSetBotTask={props.onSetBotTask}
         thread={thread}
         variant={item.item.variant}
+        indentFolder={!bots}
         hasQueuedMessages={item.hasQueuedMessages}
         snoozed={item.item.snoozed}
         pinned={item.item.pinned}
@@ -924,9 +926,11 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
-      {hasResidents ? (
-        <ResidentBots
+      {bots ? (
+        <BotListHeader
           index={props.botIndex}
+          now={now}
+          taskCount={botTaskCount}
           onOpen={({ environmentId, threadId }) => props.onOpenThread({ environmentId, threadId })}
         />
       ) : null}

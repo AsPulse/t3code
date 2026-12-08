@@ -195,6 +195,7 @@ export function useThreadListV2(input: {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
+  const compactBotTasks = input.space === "bots" && input.searchQuery.trim().length === 0;
   const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
   const layoutTime = useMemo(
     () => threadListV2LayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
@@ -420,6 +421,7 @@ export function useThreadListV2(input: {
       activeReorderEnvironmentIds: visibleReorderEnvironmentIds.activeReorderEnvironmentIds,
       workingShelfEnabled: activeReorderDisabled,
       queuedThreadKeys: input.queuedThreadKeys,
+      compactBotTasks,
       moveAvailability,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
       resolve: messages,
@@ -435,11 +437,18 @@ export function useThreadListV2(input: {
     visibleReorderMask,
     activeReorderDisabled,
     input.queuedThreadKeys,
+    compactBotTasks,
     moveAvailability,
     input.shelfPreferencesLoaded,
     messages,
   ]);
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf };
+  const botTaskCount = compactBotTasks
+    ? (layout.workingShelfHeaderIndex ??
+        layout.snoozedShelfHeaderIndex ??
+        layout.settledShelfHeaderIndex ??
+        layout.items.length) + layout.workingCount
+    : 0;
+  return { layout, items, contentOnlyThreadKeys, olderSettledShelf, botTaskCount };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();

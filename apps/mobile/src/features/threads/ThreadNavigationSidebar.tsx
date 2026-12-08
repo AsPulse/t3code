@@ -88,7 +88,7 @@ import {
   type ThreadListSpace,
 } from "../../state/botWorkspace";
 import { WORKSPACE_TAB_LABELS } from "../layout/workspace/navigation-tabs";
-import { ResidentBots } from "./ResidentBots";
+import { BotListHeader } from "./ResidentBots";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { WorkspaceSidebarColumn } from "../layout/workspace/WorkspaceSidebarColumn";
 import { useThreadRowLayout } from "./thread-row-layout";
@@ -390,6 +390,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     items: threadListV2Items,
     contentOnlyThreadKeys,
     olderSettledShelf,
+    botTaskCount,
   } = useThreadListV2({
     ...(botIndex.workspaces.length > 0 ? { space: props.space } : {}),
     threads,
@@ -628,6 +629,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             onSetBotTask={threadListActions.setBotTask}
             thread={thread}
             variant={item.item.variant}
+            indentFolder={!bots}
             hasQueuedMessages={item.hasQueuedMessages}
             snoozed={item.item.snoozed}
             pinned={item.item.pinned}
@@ -802,9 +804,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     !catalogState.isLoadingConnections &&
     !catalogState.hasReadyEnvironment &&
     !catalogState.hasConnectingEnvironment;
-  const residentSection = hasResidents ? (
-    <ResidentBots
+  const listHeader = bots ? (
+    <BotListHeader
       index={botIndex}
+      now={now}
+      taskCount={botTaskCount}
       onOpen={({ environmentId, threadId }) => props.onOpenThread({ environmentId, threadId })}
     />
   ) : null;
@@ -889,7 +893,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
-                ListHeaderComponent={residentSection}
+                ListHeaderComponent={listHeader}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>
@@ -953,7 +957,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
-                ListHeaderComponent={residentSection}
+                ListHeaderComponent={listHeader}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>
