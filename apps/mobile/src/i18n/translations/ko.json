@@ -13051,5 +13051,15 @@
   "ee904ce2d9eb12e8": "이 이미지를 불러올 수 없습니다.",
   "3b4425712658dc07": "설정에서 T3 Code가 사진을 추가하도록 허용하세요.",
   "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
-  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다."
+  "8aa9ad39cfb09049": "릴레이가 이 환경의 에이전트 활동 업데이트를 제한하고 있습니다.",
+  "bfdf8db2738570cb": "위임",
+  "d8116f5e5b16f329": "위임 작업 권한",
+  "0113f1438f131a82": "서브에이전트",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "공급자와 모델별로 위임된 작업의 권한을 덮어씁니다. 작업을 위임하는 에이전트가 모드를 명시적으로 요청하면 해당 모드가 우선합니다.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "권한",
+  "84fc1036293dd1e9": "Remove override"
 }
