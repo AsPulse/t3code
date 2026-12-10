@@ -14,9 +14,13 @@ import {
 } from "@t3tools/client-runtime/environment";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import * as shelfHooks from "../state/olderSettledShelf";
+import { buildBotWorkspaceIndex } from "@t3tools/client-runtime/state/bot-workspace";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
+  BotId,
+  BOT_TASK_TAG,
   DEFAULT_CLIENT_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   IssueTrackerKind,
   ProjectId,
@@ -24,15 +28,17 @@ import {
   RunId,
   ThreadId,
   type ScopedThreadRef,
+  type ScrollInputKind,
 } from "@t3tools/contracts";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { useState } from "react";
 
 import { act, fakeTimers, render, stubGlobal } from "../../test/render";
+import { planAdvanceToNextThread } from "../advanceToNextThread";
 import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
@@ -56,6 +62,7 @@ import { useThreadSelectionStore } from "../threadSelectionStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
+import { useBotWorkspaceIndex, useSidebarBotMode } from "./sidebar/sidebarBots";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SidebarProvider } from "./ui/sidebar";
 
@@ -69,6 +76,7 @@ vi.mock("../hooks/useHandleNewThread", { spy: true });
 vi.mock("../hooks/useNowMinute", { spy: true });
 vi.mock("../hooks/useThreadRouteTarget", { spy: true });
 vi.mock("./sidebar/SidebarThreadRow", { spy: true });
+vi.mock("./sidebar/sidebarBots", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
 vi.mock("../localApi", { spy: true });
@@ -330,7 +338,10 @@ describe("sidebar render isolation", () => {
       new Map([
         [
           activeProject.environmentId,
-          { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
+          {
+            environment: { capabilities: {} },
+            settings: DEFAULT_SERVER_SETTINGS,
+          } as unknown as EnvironmentServerConfig,
         ],
       ]),
     );
@@ -497,6 +508,7 @@ describe("sidebar settled pagination", () => {
           activeProject.environmentId,
           {
             scratchWorkspaceRoot: null,
+            settings: DEFAULT_SERVER_SETTINGS,
             shellThreadFamilies: false,
           } as unknown as EnvironmentServerConfig,
         ],
@@ -861,6 +873,7 @@ describe("sidebar thread card layout", () => {
     // A server config is what lets rows show linked pull requests and issues.
     const serverConfig = {
       environment: { capabilities: {} },
+      settings: DEFAULT_SERVER_SETTINGS,
     } as unknown as EnvironmentServerConfig;
     vi.mocked(useServerConfigs).mockReturnValue(
       new Map([
@@ -1047,4 +1060,409 @@ describe("sidebar thread card layout", () => {
     expect(badge?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
   });
+});
+
+describe("sidebar Bot Workspace", () => {
+  it.each([
+    { enabled: false, initialMode: "bots", reducedMotion: false, nativeWheel: false },
+    { enabled: true, initialMode: "work", reducedMotion: false, nativeWheel: false },
+    { enabled: true, initialMode: "bots", reducedMotion: true, nativeWheel: false },
+    { enabled: true, initialMode: "work", reducedMotion: true, nativeWheel: true },
+  ] as const)(
+    "renders the thread spaces (workspace=$enabled, mode=$initialMode, reduced motion=$reducedMotion, native wheel=$nativeWheel)",
+    async ({ enabled, initialMode, reducedMotion, nativeWheel }) => {
+      await using stack = new AsyncDisposableStack();
+      const drafts = useComposerDraftStore.getState();
+      stack.defer(() => {
+        useComposerDraftStore.setState(drafts, true);
+      });
+      const previousSettings = getClientSettings();
+      stack.defer(() => __setClientSettingsForTests(previousSettings));
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+      const classification = Promise.withResolvers<ScrollInputKind>();
+      const lateClassification = Promise.withResolvers<ScrollInputKind>();
+      const getScrollInputKind = vi
+        .fn(() => lateClassification.promise)
+        .mockReturnValueOnce(classification.promise);
+      using _bridge = stubGlobal(
+        "desktopBridge",
+        nativeWheel ? { getScrollInputKind, getSystemLocale: () => null } : undefined,
+      );
+      const style = document.createElement("style");
+      style.textContent = appCss;
+      document.head.append(style);
+      stack.defer(() => style.remove());
+      const session = cdp();
+      await session.send("Emulation.setEmulatedMedia", {
+        features: [
+          { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" },
+        ],
+      });
+      stack.defer(async () => {
+        await session.send("Emulation.setEmulatedMedia", { features: [] });
+      });
+      const workProject = project("coding");
+      const botProject = project("bot-workspace");
+      const resident = threadShell(botProject.id, 1);
+      const secondary = threadShell(botProject.id, 2);
+      const workspaceThread = threadShell(botProject.id, 3);
+      const work = threadShell(workProject.id, 4);
+      const taggedTask = { ...threadShell(workProject.id, 5), tags: [BOT_TASK_TAG] };
+      const handleNewThread = vi.fn().mockResolvedValue(null);
+      vi.mocked(useProjects).mockReturnValue([workProject, botProject]);
+      vi.mocked(useQuietThreadShells).mockReturnValue([
+        resident,
+        secondary,
+        workspaceThread,
+        work,
+        taggedTask,
+      ]);
+      vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: null,
+        defaultProjectFallbackReady: true,
+        handleNewThread,
+        routeDraftId: null,
+        routeThreadRef: null,
+      });
+      vi.mocked(useBotWorkspaceIndex).mockReturnValue(
+        buildBotWorkspaceIndex(
+          enabled
+            ? [
+                {
+                  environmentId: botProject.environmentId,
+                  projectSettingsOverrides: {
+                    [botProject.id]: {
+                      botWorkspace: {
+                        enabled: true,
+                        bots: [
+                          {
+                            id: BotId.make("primary"),
+                            name: "Build bot",
+                            role: "primary",
+                            order: 0,
+                            threadId: resident.id,
+                          },
+                          {
+                            id: BotId.make("secondary"),
+                            name: "Review bot",
+                            role: "secondary",
+                            order: 1,
+                            threadId: secondary.id,
+                          },
+                        ],
+                      },
+                    },
+                  },
+                },
+              ]
+            : [],
+          botProject.environmentId,
+        ),
+      );
+      useSidebarBotMode.setState({ mode: initialMode });
+      stack.defer(() => {
+        useSidebarBotMode.setState({ mode: "work" });
+        vi.mocked(useBotWorkspaceIndex).mockReset();
+      });
+      const container = document.createElement("div");
+      container.style.width = "320px";
+      const SidebarFixture = () => (
+        <SidebarProvider>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </div>
+        </SidebarProvider>
+      );
+      const root = createRootRoute({ component: SidebarFixture });
+      const router = createRouter({
+        routeTree: root.addChildren([
+          createRoute({ getParentRoute: () => root, path: "/" }),
+          createRoute({ getParentRoute: () => root, path: "/$environmentId/$threadId" }),
+        ]),
+        history: createMemoryHistory({ initialEntries: [`/local/${work.id}`] }),
+        disableGlobalCatchBoundary: true,
+      });
+      await using screen = await render(<RouterProvider router={router} />, {
+        container,
+        router: false,
+      });
+
+      const spaces = screen.container.querySelector<HTMLElement>("[data-sidebar-spaces]");
+      if (!enabled) {
+        expect(spaces).toBeNull();
+        expect(screen.container.querySelectorAll("[data-sidebar=content]")).toHaveLength(1);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        await expect
+          .element(screen.getByRole("group", { name: "Sidebar mode" }))
+          .not.toBeInTheDocument();
+        await expect.element(screen.getByText(work.title, { exact: true })).toBeInTheDocument();
+        await expect
+          .element(screen.getByText(taggedTask.title, { exact: true }))
+          .toBeInTheDocument();
+        await expect.element(screen.getByText(resident.title, { exact: true })).toBeInTheDocument();
+        return;
+      }
+
+      if (spaces === null) throw new Error("Sidebar spaces are missing.");
+      const track = spaces.querySelector<HTMLElement>("[data-sidebar-spaces-track]");
+      if (track === null) throw new Error("Sidebar track is missing.");
+      const position = () =>
+        track.getBoundingClientRect().left - spaces.getBoundingClientRect().left;
+      expect(spaces.clientWidth).toBe(320);
+      expect(track.offsetWidth).toBe(640);
+      expect(position()).toBe(initialMode === "bots" ? -320 : 0);
+      expect(track.getAnimations()).toHaveLength(0);
+
+      const workElement = spaces.querySelector<HTMLElement>('[data-sidebar-pane="work"]');
+      const botsElement = spaces.querySelector<HTMLElement>('[data-sidebar-pane="bots"]');
+      if (workElement === null || botsElement === null)
+        throw new Error("Both thread spaces must be rendered.");
+      const workPane = page.elementLocator(workElement);
+      const botsPane = page.elementLocator(botsElement);
+      await expect.element(workPane.getByText(work.title, { exact: true })).toBeInTheDocument();
+      await expect
+        .element(botsPane.getByText(workspaceThread.title, { exact: true }))
+        .toBeInTheDocument();
+      await expect
+        .element(botsPane.getByText(taggedTask.title, { exact: true }))
+        .toBeInTheDocument();
+      await expect.element(botsPane.getByText(work.title, { exact: true })).not.toBeInTheDocument();
+      for (const thread of [resident, secondary]) {
+        await expect
+          .element(screen.getByText(thread.title, { exact: true }))
+          .not.toBeInTheDocument();
+      }
+      await expect.element(screen.getByRole("button", { name: "Build bot" })).toBeInTheDocument();
+      await expect.element(botsPane.getByText("Review bot", { exact: true })).toBeInTheDocument();
+
+      const workToggle = screen.getByRole("button", { name: "Work", exact: true });
+      const botsToggle = screen.getByRole("button", { name: "Bots", exact: true });
+      const workViewport = workElement.querySelector("[data-slot=scroll-area-viewport]");
+      if (workViewport === null) throw new Error("Work thread list viewport is missing.");
+
+      if (reducedMotion && initialMode === "bots") {
+        const botsSearch = botsPane.getByRole("combobox", { name: "Search threads" });
+        await userEvent.fill(botsSearch, workspaceThread.title);
+        expect(vi.mocked(useQuietThreadShells)).toHaveBeenLastCalledWith(true);
+
+        await userEvent.click(workToggle);
+        expect(vi.mocked(useQuietThreadShells)).toHaveBeenLastCalledWith(false);
+        const advanceFromWork = planAdvanceToNextThread(
+          scopeThreadRef(work.environmentId, work.id),
+        );
+        if (advanceFromWork === null) throw new Error("No sidebar advance planner is registered.");
+        advanceFromWork();
+        expect(handleNewThread).toHaveBeenCalledExactlyOnceWith(
+          scopeProjectRef(workProject.environmentId, workProject.id),
+        );
+
+        const workSearch = workPane.getByRole("combobox", { name: "Search threads" });
+        await expect.element(workSearch).toHaveValue("");
+        await userEvent.click(botsToggle);
+        await expect.element(botsSearch).toHaveValue(workspaceThread.title);
+        await userEvent.fill(botsSearch, "");
+        expect(vi.mocked(useQuietThreadShells)).toHaveBeenLastCalledWith(false);
+      }
+
+      using _timers = fakeTimers();
+      using frames = vi.spyOn(window, "requestAnimationFrame");
+      const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+      const nextFrame = () => act(() => vi.advanceTimersToNextFrame());
+      const clickToggle = (toggle: typeof workToggle) =>
+        act(() => {
+          const button = toggle.element();
+          if (!(button instanceof HTMLButtonElement)) throw new Error("Mode toggle is missing.");
+          button.click();
+        });
+      const wheel = (timeStamp: number, deltaX: number, deltaY = 0, ctrlKey = false) => {
+        const event = new WheelEvent("wheel", {
+          deltaX,
+          deltaY,
+          ctrlKey,
+          bubbles: true,
+          cancelable: true,
+        });
+        Object.defineProperties(event, {
+          timeStamp: { value: timeStamp },
+          wheelDeltaX: { value: -3 * deltaX },
+          wheelDeltaY: { value: -3 * deltaY },
+        });
+        return workViewport.dispatchEvent(event);
+      };
+
+      if (nativeWheel) {
+        await act(() => expect(wheel(0, 1)).toBe(false));
+        await advance(34);
+        await act(() => expect(wheel(34, 11)).toBe(false));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+
+        await act(() => classification.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-320);
+        expect(getScrollInputKind).toHaveBeenCalledTimes(1);
+
+        await advance(266);
+        await act(() => expect(wheel(300, -24)).toBe(false));
+        await advance(16);
+        await act(() => expect(wheel(316, -24)).toBe(false));
+        await advance(33);
+        expect(position()).toBe(-320);
+        await advance(1);
+        expect(position()).toBe(-296);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        await advance(26);
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+        expect(getScrollInputKind).toHaveBeenCalledTimes(2);
+
+        const nextClassification = Promise.withResolvers<ScrollInputKind>();
+        getScrollInputKind.mockReturnValueOnce(nextClassification.promise);
+        await advance(124);
+        for (const [index, delta] of [20, 16, 12, 8, -24].entries()) {
+          await act(() => expect(wheel(500 + index * 4, delta)).toBe(false));
+          await advance(4);
+        }
+        expect(getScrollInputKind).toHaveBeenCalledTimes(3);
+        await act(() => lateClassification.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(0);
+        await act(() => nextClassification.resolve("phased"));
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-308);
+
+        const afterToggle = Promise.withResolvers<ScrollInputKind>();
+        getScrollInputKind.mockReturnValueOnce(afterToggle.promise);
+        await advance(300);
+        await act(() => expect(wheel(820, 20)).toBe(false));
+        await clickToggle(workToggle);
+        await act(() => afterToggle.resolve("phaseless"));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(getScrollInputKind).toHaveBeenCalledTimes(4);
+        return;
+      }
+
+      if (reducedMotion) {
+        await expect.element(workPane).toHaveAttribute("inert");
+        await userEvent.click(workToggle);
+        expect(position()).toBe(0);
+
+        await act(() => expect(wheel(0, 40)).toBe(false));
+        expect(useSidebarBotMode.getState().mode).toBe("work");
+        expect(position()).toBe(-20);
+        await advance(16);
+        await act(() => expect(wheel(16, 40)).toBe(false));
+        const framesBeforeRelease = frames.mock.calls.length;
+        await advance(60);
+        expect(useSidebarBotMode.getState().mode).toBe("bots");
+        expect(position()).toBe(-320);
+        expect(frames).toHaveBeenCalledTimes(framesBeforeRelease);
+        return;
+      }
+
+      await expect.element(workPane).not.toHaveAttribute("inert");
+      await expect.element(botsPane).toHaveAttribute("inert");
+      const secondaryBot = botsPane.getByRole("button", { name: "Review bot" }).element();
+      secondaryBot.focus({ preventScroll: true });
+      expect(document.activeElement).not.toBe(secondaryBot);
+      expect(getComputedStyle(workViewport).overflowY).toBe("scroll");
+      expect(wheel(0, 120, 0, true)).toBe(true);
+      expect(wheel(0, 1, 20)).toBe(true);
+      expect(position()).toBe(0);
+      await advance(60);
+
+      const rendersBeforeDrag = vi.mocked(useBotWorkspaceIndex).mock.calls.length;
+      await act(() => expect(wheel(60, 8)).toBe(false));
+      await advance(16);
+      await act(() => expect(wheel(76, 16)).toBe(false));
+      await advance(16);
+      await act(() => expect(wheel(92, 16)).toBe(false));
+      expect(position()).toBe(-20);
+      expect(vi.mocked(useBotWorkspaceIndex)).toHaveBeenCalledTimes(rendersBeforeDrag);
+
+      await advance(59);
+      expect(useSidebarBotMode.getState().mode).toBe("work");
+      expect(position()).toBe(-20);
+      await advance(1);
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      const rendersAfterSelection = vi.mocked(useBotWorkspaceIndex).mock.calls.length;
+      await nextFrame();
+      expect(position()).toBeLessThan(-20);
+      expect(position()).toBeGreaterThan(-320);
+      await advance(400);
+      expect(position()).toBe(-320);
+      expect(vi.mocked(useBotWorkspaceIndex)).toHaveBeenCalledTimes(rendersAfterSelection);
+      const settledFrames = frames.mock.calls.length;
+      await advance(400);
+      expect(frames).toHaveBeenCalledTimes(settledFrames);
+      await expect.element(workPane).toHaveAttribute("inert");
+      await expect.element(botsPane).not.toHaveAttribute("inert");
+      secondaryBot.focus();
+      expect(document.activeElement).toBe(secondaryBot);
+
+      await clickToggle(workToggle);
+      expect(useSidebarBotMode.getState().mode).toBe("work");
+      expect(position()).toBe(-320);
+      await nextFrame();
+      const moving = position();
+      expect(moving).toBeGreaterThan(-320);
+      expect(moving).toBeLessThan(0);
+      container.style.width = "240px";
+      expect(spaces.clientWidth).toBe(240);
+      expect(position()).toBeCloseTo(moving * 0.75);
+      await advance(400);
+      expect(position()).toBe(0);
+
+      await clickToggle(botsToggle);
+      expect(useSidebarBotMode.getState().mode).toBe("bots");
+      expect(position()).toBe(0);
+      await nextFrame();
+      expect(position()).toBeLessThan(0);
+      expect(position()).toBeGreaterThan(-240);
+      const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const changed = new Promise<void>((resolve) => {
+        preference.addEventListener("change", () => resolve(), { once: true });
+      });
+      await session.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      await changed;
+      expect(position()).toBe(-240);
+      expect(track.getAnimations()).toHaveLength(0);
+
+      const botDraftId = DraftId.make("bot-workspace-draft");
+      const workDraftId = DraftId.make("bot-workspace-work-draft");
+      vi.mocked(useQuietThreadShells).mockReturnValue([resident, secondary]);
+      await clickToggle(workToggle);
+      await act(() => {
+        drafts.setProjectDraftThreadId(
+          scopeProjectRef(botProject.environmentId, botProject.id),
+          botDraftId,
+          { threadId: ThreadId.make("bot-workspace-draft-thread") },
+        );
+        drafts.setPrompt(botDraftId, "Draft in the bot workspace");
+      });
+      const workDraftRow = workPane.getByTestId("sidebar-draft-row");
+      await expect.element(workPane.getByText("No threads yet", { exact: true })).toBeVisible();
+      await expect.element(workDraftRow).not.toBeInTheDocument();
+
+      await act(() => {
+        drafts.setProjectDraftThreadId(
+          scopeProjectRef(workProject.environmentId, workProject.id),
+          workDraftId,
+          { threadId: ThreadId.make("bot-workspace-work-draft-thread") },
+        );
+        drafts.setPrompt(workDraftId, "Draft in the coding project");
+      });
+      await expect
+        .element(workDraftRow.getByText("Draft in the coding project", { exact: true }))
+        .toBeVisible();
+      await clickToggle(botsToggle);
+      await expect.element(botsPane.getByText("No threads yet", { exact: true })).toBeVisible();
+      await expect.element(botsPane.getByTestId("sidebar-draft-row")).not.toBeInTheDocument();
+    },
+  );
 });

@@ -64,9 +64,13 @@ vi.mock("../../state/projects", () => ({
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: mocks.session },
 }));
-vi.mock("../../state/presentation", () => ({
-  useEnvironmentPresentation: mocks.presentation,
-}));
+vi.mock("../../state/presentation", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    environmentPresentations: { serverConfigsAtom: Atom.make(new Map()) },
+    useEnvironmentPresentation: mocks.presentation,
+  };
+});
 vi.mock("../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("../../state/threads", () => ({ olderSettledThreads: {}, threadFamilies: {} }));
 vi.mock("../../state/pull-requests", () => ({ composerPullRequests: {} }));

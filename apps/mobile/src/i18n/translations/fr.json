@@ -12783,7 +12783,6 @@
   "470e06009bb38fb8": "Indisponible · touchez Lecture pour réessayer",
   "b3aaece85b792759": "Image Markdown",
   "280c97ea2a4db41e": "Chargement de l’image…",
-  "ed052a9db03205a9": [["appName"], ", Conversations"],
   "5576fbfe6ee82d77": "Chargement des fils…",
   "234faf7d865dd9e7": "Impossible de rechercher dans les messages des fils",
   "de4527462589ccca": ["Aucun fil dans ", ["project"]],
@@ -13427,7 +13426,6 @@
   "32dfb3ede9a2a65f": "Modifier les onglets de navigation",
   "abea4309fea8f0d0": "Navigation",
   "a7d580b66c9dff55": [["product"], ", ", ["title"]],
-  "d818bb7d6e141dec": "Conversations",
   "266afba0a5935799": "PR",
   "d25bb6870d32fe56": [
     "Démarré",
@@ -13958,5 +13956,18 @@
   "0f0ef7cfca80f398": "Add override",
   "3a6cc2ccead5e6d8": "All models",
   "6b44b1afb92f3178": "Autorisations",
-  "84fc1036293dd1e9": "Remove override"
+  "84fc1036293dd1e9": "Remove override",
+  "087f165ac848d2e7": "Rotation du contexte…",
+  "e5b47cdfe4f5dcb7": "Échec de la rotation du contexte",
+  "13505f1a10fc7019": "Rotation du contexte effectuée",
+  "698df94cfb830a1c": "Rechercher des bots",
+  "10e74e852bfd2d9c": "Aucune tâche de bot pour le moment",
+  "53563cbafe252288": "Les tâches créées par les bots apparaissent ici.",
+  "9f83d68c2b760a94": ["Vous : ", ["message"]],
+  "7f66464e63042dbd": "Bots secondaires",
+  "f32e60055b44543a": ["Tâches des bots · ", ["count"]],
+  "499b4ba4f746ef80": "Déplacer vers Bots",
+  "f9b41fb6fe92b616": "Déplacer vers Travail",
+  "1f0f548f93a5e610": "Bots",
+  "7708ce41bb2bfb6f": "Travail"
 }

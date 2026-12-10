@@ -24681,5 +24681,54 @@
   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
   "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Obserwowanie pull requestów ", ["references"]],
-  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska."
+  "8aa9ad39cfb09049": "Relay ogranicza aktualizacje aktywności agenta z tego środowiska.",
+  "f8e598db22ecbb5d": "Przenieś do panelu Praca",
+  "e7c5186e5d0053f0": "Przenieś do panelu Boty",
+  "9fc199c12ecf9b38": [
+    "Usunąć bota ",
+    ["name"],
+    " z obszaru roboczego botów? Jego wątek zostanie zachowany."
+  ],
+  "cc078274c1b47efe": "Obszar roboczy botów",
+  "985da0da6a389f92": "Używaj jako obszaru roboczego botów",
+  "287a83f2688989e5": "To połączenie nie pozwala zmieniać ustawień obszaru roboczego botów.",
+  "488b5f14a0b6ea79": "Główny",
+  "70f4473794d83cea": "Ustaw jako głównego",
+  "47888fe745e37546": ["Zmień ikonę bota ", ["name"]],
+  "2b866eaca681d0bd": "Dodaj bota",
+  "70c4276eea57cad1": "Nazwa bota",
+  "badc96dcb2bdfbe2": "Boty: Otwórz głównego bota",
+  "6ab62de5edcfbad2": "Boty: Przełącz panel",
+  "33db9717f03232b4": "Nieprzeczytane",
+  "5f6659ddecd42dd4": "Tryb panelu bocznego",
+  "c266fc4b66cdd435": "Praca",
+  "03027d58fe8e299a": "Boty",
+  "e61d3985ae2703a9": "Nieprzeczytane powiadomienia od botów",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktywne zadanie bota"],
+        "few": [["count"], " aktywne zadania botów"],
+        "many": [["count"], " aktywnych zadań botów"],
+        "other": [["count"], " aktywnego zadania bota"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Boty dodatkowe",
+  "373a698f1c83cdad": "Przełącz panel Boty",
+  "310a0d0fe4dd3c90": "Otwórz głównego bota",
+  "087f165ac848d2e7": "Rotowanie kontekstu…",
+  "e5b47cdfe4f5dcb7": "Nie udało się zrotować kontekstu",
+  "13505f1a10fc7019": "Kontekst zrotowany",
+  "33c1c64b13b7c2ba": "Edytuj bota",
+  "1f457e2aead14735": "Rotacja kontekstu",
+  "2a9173d5e5f486f2": "Próg tokenów",
+  "096f494c595b0672": "Czas bezczynności (minuty)",
+  "ada76e3c89b9df77": "Minimalna liczba tur do rotacji po okresie bezczynności",
+  "517327095d4fc523": "Odśwież kontekst przed wygaśnięciem cache promptów",
+  "7f9306118f6d6f0e": "Polecenie podsumowania",
+  "6c00abafc150c6ad": "Polecenie startowe",
+  "9970aecc5b28316d": "Polecenie inicjalizacji"
 }

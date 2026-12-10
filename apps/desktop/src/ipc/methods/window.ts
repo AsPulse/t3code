@@ -12,6 +12,7 @@ import {
   PickFolderOptionsSchema,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   REMOTE_CAPABLE_EDITOR_IDS,
+  ScrollInputKindSchema,
   SystemSettingsPaneSchema,
   type DesktopEnvironmentBootstrap,
   type PickedThemeFile,
@@ -46,6 +47,7 @@ import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
+import { readMacScrollInputKind } from "../../electron/MacScrollInput.ts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
@@ -665,4 +667,15 @@ export const restartAudioService = DesktopIpc.makeIpcMethod({
   payload: Schema.Void,
   result: Schema.Boolean,
   handler: ElectronAudio.restart,
+});
+
+export const getScrollInputKind = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.GET_SCROLL_INPUT_KIND_CHANNEL,
+  payload: Schema.Void,
+  result: ScrollInputKindSchema,
+  handler: Effect.fn("desktop.ipc.window.getScrollInputKind")(function* () {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    if (environment.platform !== "darwin") return null;
+    return yield* Effect.promise(() => readMacScrollInputKind().catch(() => null));
+  }),
 });

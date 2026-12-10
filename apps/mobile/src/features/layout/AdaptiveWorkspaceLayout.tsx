@@ -65,6 +65,7 @@ import {
 import type { ThreadListFilters } from "../../persistence/mobile-preferences";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useProjects } from "../../state/entities";
+import { botWorkspaceIndexAtom, workProjects } from "../../state/botWorkspace";
 import { environmentThreadShells } from "../../state/threads";
 import { withKnownPullRequestSummary } from "../../state/use-thread-pr";
 import { mobilePreferencesAtom } from "../../state/preferences";
@@ -126,6 +127,7 @@ import {
   currentWorkspaceSelections,
   markWorkspaceThreadReopened,
   workspaceSelectionCheck,
+  workspaceThreadListTab,
 } from "./workspace/workspace-selection-store";
 import {
   threadReopenedByTab,
@@ -133,6 +135,7 @@ import {
   workspaceTabNavigationState,
 } from "./workspace/workspace-tab-navigation";
 import {
+  isThreadListTab,
   workspaceTabOf,
   workspaceUsesColumns,
   type WorkspaceTab,
@@ -233,7 +236,6 @@ function useStableActions(actions: Required<AdaptiveWorkspaceActions>): Adaptive
     selectDetail: (detail, sheet) => latest.current.selectDetail(detail, sheet),
     registerWorkspaceInspector: (content, routeKey, revealKey) =>
       latest.current.registerWorkspaceInspector(content, routeKey, revealKey),
-    setPrimarySidebarSearchQuery: (query) => latest.current.setPrimarySidebarSearchQuery(query),
     showInspector: () => latest.current.showInspector(),
     toggleAuxiliaryPane: () => latest.current.toggleAuxiliaryPane(),
     togglePrimarySidebar: () => latest.current.togglePrimarySidebar(),
@@ -312,7 +314,6 @@ function AdaptiveWorkspaceLayoutContent(
   const [fileInspectorPreferredWidth, setFileInspectorPreferredWidth] = useState<number | null>(
     null,
   );
-  const [primarySidebarSearchQuery, setPrimarySidebarSearchQuery] = useState("");
   const [railOverlay, setRailOverlay] = useState(false);
   // The compiler can't memoize these derivations: they stay live across later hook calls. Fresh
   // objects here change the workspace context on every render, so every workspace screen
@@ -581,14 +582,15 @@ function AdaptiveWorkspaceLayoutContent(
         // Chats that is already selected opens on its list, like any selected tab pressed again.
         fromAnotherTab:
           Platform.OS === "ios" &&
-          (workspace?.isTabActive("threads") !== true ||
+          (tab === "settings" ||
+            workspace?.isTabActive(tab) !== true ||
             routes.some((route) => route.name === "Settings")),
         check: workspaceSelectionCheck,
         overlays,
         seedPullRequest: withKnownPullRequestSummary,
       },
     );
-    if (tab === "threads") {
+    if (isThreadListTab(tab)) {
       const reopened = threadReopenedByTab(routes, next.routes, currentWorkspaceSelections());
       if (reopened !== "unchanged") markWorkspaceThreadReopened(reopened);
     }
@@ -607,7 +609,11 @@ function AdaptiveWorkspaceLayoutContent(
       setFileInspectorPreferredVisible(false);
       setInspectorSheetRoute(null);
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
-      workspace?.dispatch({ type: "select", tab: workspaceTabOf(detail.name) });
+      const threadTab =
+        detail.name === "Thread"
+          ? workspaceThreadListTab(detail.params?.environmentId, detail.params?.threadId)
+          : undefined;
+      workspace?.dispatch({ type: "select", tab: workspaceTabOf(detail.name, threadTab) });
       // A chat the user selects is theirs, also when the app had reopened that same chat.
       if (detail.name === "Thread") markWorkspaceThreadReopened(undefined);
       startOpeningDetail(detail);
@@ -648,9 +654,14 @@ function AdaptiveWorkspaceLayoutContent(
     const listFilters = saved?.threadListFilters;
     const environments = appAtomRegistry.get(workspaceConnections.environmentsAtom);
     const listEnvironmentId = newTaskListEnvironmentId(listFilters?.environmentId, environments);
+    const eligibleProjects = workProjects(appAtomRegistry.get(botWorkspaceIndexAtom), projects);
     const filteredScope = resolveHomeProjectFilterScope(
-      buildHomeProjectScopes({ projects, environmentId: listEnvironmentId, projectGroupingMode }),
-      projects,
+      buildHomeProjectScopes({
+        projects: eligibleProjects,
+        environmentId: listEnvironmentId,
+        projectGroupingMode,
+      }),
+      eligibleProjects,
       { selectedProjectKey: listFilters?.projectKey ?? null, projectGroupingMode },
     );
     const connectedEnvironmentIds = new Set(
@@ -659,7 +670,7 @@ function AdaptiveWorkspaceLayoutContent(
         .map((environment) => environment.environmentId),
     );
     const destination = newTaskDestination({
-      projects,
+      projects: eligibleProjects,
       requestId: uuidv4(),
       useLastProject: saved?.useLastProjectForNewThreads,
       currentProject: environmentId && projectId ? { environmentId, projectId } : undefined,
@@ -973,7 +984,6 @@ function AdaptiveWorkspaceLayoutContent(
     startNewTask: handleStartNewTask,
     selectDetail: handleSelectDetail,
     registerWorkspaceInspector,
-    setPrimarySidebarSearchQuery,
     showInspector,
     toggleAuxiliaryPane,
     togglePrimarySidebar,
@@ -993,11 +1003,10 @@ function AdaptiveWorkspaceLayoutContent(
     () => ({
       panes,
       fileInspector,
-      primarySidebarSearchQuery,
       sidebarToggleable,
       sidebarByOrientation,
     }),
-    [panes, fileInspector, primarySidebarSearchQuery, sidebarToggleable, sidebarByOrientation],
+    [panes, fileInspector, sidebarToggleable, sidebarByOrientation],
   );
 
   const inspectorSheet = (

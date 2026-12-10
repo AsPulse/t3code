@@ -25,6 +25,7 @@ import {
   OrchestratorMcpThreadImportResult,
 } from "@t3tools/contracts";
 import * as FileSystem from "effect/FileSystem";
+import * as BotRegistry from "../../../bot/BotRegistryService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
@@ -168,6 +169,17 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
       }),
     ),
     clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
+    surface: Schema.optional(
+      Schema.Literals(["bot", "work"]).annotate({
+        description: "Only from a Bot thread: show the new thread in Bots (default) or Work.",
+      }),
+    ),
+    notifyOwner: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "Only from a Bot thread: set false to skip waking the caller when the task succeeds. Failures, questions, and approvals still wake it. For recurring tasks that `t3_thread_send` the caller when needed.",
+      }),
+    ),
     /** Set by a linked environment launching its agent's delegated task here; ignored otherwise. */
     delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
     /** Set by a linked environment whose workflow run this thread is a step of; ignored otherwise. */
@@ -184,6 +196,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
   dependencies: [
     ...shared.dependencies,
     ThreadLaunchService.ThreadLaunchService,
+    BotRegistry.BotRegistryService,
     ManagedProjectFolders.ManagedProjectFolders,
     GitVcsDriver.GitVcsDriver,
     FileSystem.FileSystem,
