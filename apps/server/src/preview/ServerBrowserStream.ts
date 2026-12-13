@@ -115,29 +115,31 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
   const sessions = yield* SessionStore.SessionStore;
   const stream = Effect.scoped(
     Effect.gen(function* () {
-      const attached = yield* browser
-        .attachViewer({
-          threadId,
-          tabId,
-          canOperate,
-          maxWidth: intParam(params, "maxWidth", 1280, MAX_FRAME_WIDTH),
-          maxHeight: intParam(params, "maxHeight", 800, MAX_FRAME_HEIGHT),
-          quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
-          ...(paused ? { paused: true } : {}),
-        })
-        .pipe(
-          Effect.map((viewer) => ({ _tag: "attached" as const, viewer })),
-          Effect.catchTags({
-            ServerBrowserTabNotFoundError: () => Effect.succeed({ _tag: "gone" as const }),
-            ServerBrowserLaunchError: (error) => {
-              const setup = hostSetup(error.cause);
-              if (setup !== undefined) return Effect.succeed({ _tag: "hostSetup" as const, setup });
-              return isBrowserUnavailable(error.cause)
-                ? Effect.succeed({ _tag: "unavailable" as const, message: error.cause.message })
-                : Effect.fail(error);
-            },
-          }),
-        );
+      const attachViewer =
+        params.get("extensionPopup") === "1"
+          ? browser.attachExtensionPopupViewer
+          : browser.attachViewer;
+      const attached = yield* attachViewer({
+        threadId,
+        tabId,
+        canOperate,
+        maxWidth: intParam(params, "maxWidth", 1280, MAX_FRAME_WIDTH),
+        maxHeight: intParam(params, "maxHeight", 800, MAX_FRAME_HEIGHT),
+        quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
+        ...(paused ? { paused: true } : {}),
+      }).pipe(
+        Effect.map((viewer) => ({ _tag: "attached" as const, viewer })),
+        Effect.catchTags({
+          ServerBrowserTabNotFoundError: () => Effect.succeed({ _tag: "gone" as const }),
+          ServerBrowserLaunchError: (error) => {
+            const setup = hostSetup(error.cause);
+            if (setup !== undefined) return Effect.succeed({ _tag: "hostSetup" as const, setup });
+            return isBrowserUnavailable(error.cause)
+              ? Effect.succeed({ _tag: "unavailable" as const, message: error.cause.message })
+              : Effect.fail(error);
+          },
+        }),
+      );
       const incoming = NodeHttpServerRequest.toIncomingMessage(request);
       // JPEGs are already compressed. Disabling deflate also keeps all
       // pending writes in the socket buffer we bound below, not a zlib queue.
@@ -240,6 +242,8 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
             case "selectMenu":
             case "selectMenuClosed":
             case "popup":
+            case "extensions":
+            case "extensionPopup":
             case "pointer":
             case "probe": {
               const { _tag: type, ...data } = output;
