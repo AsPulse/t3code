@@ -147,12 +147,11 @@ export const makeCommandGate = Effect.gen(function* () {
   } satisfies CommandGate;
 });
 
-const recordStartupHeartbeat = Effect.gen(function* () {
-  const analytics = yield* AnalyticsService.AnalyticsService;
+const getStartupCounts = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ThreadManagement.ThreadManagementService;
 
-  const { threadCount, projectCount } = yield* Effect.all({
+  return yield* Effect.all({
     projects: projects.snapshot,
     threadCount: threads.countThreads(),
   }).pipe(
@@ -171,12 +170,17 @@ const recordStartupHeartbeat = Effect.gen(function* () {
       ),
     ),
   );
+});
 
-  yield* analytics.record("server.boot.heartbeat", {
-    threadCount,
-    projectCount,
-  });
-  yield* analytics.recordOwners(yield* getServerOwners, "server");
+export const recordStartupHeartbeat = Effect.fnUntraced(function* (counts: {
+  readonly threadCount: number;
+  readonly projectCount: number;
+}) {
+  const analytics = yield* AnalyticsService.AnalyticsService;
+  const recorded = yield* analytics.record("server.boot.heartbeat", counts);
+  if (recorded) {
+    yield* analytics.recordOwners(yield* getServerOwners, "server");
+  }
 });
 
 const getAutoBootstrapThreadModelSelection = (): ModelSelection => ({
@@ -631,7 +635,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
     yield* forkParked(
       Effect.gen(function* () {
         yield* Effect.logDebug("startup phase: recording startup heartbeat");
-        yield* recordStartupHeartbeat.pipe(
+        yield* getStartupCounts.pipe(
+          Effect.flatMap(recordStartupHeartbeat),
           Effect.withSpan("server.startup.heartbeat.record", {
             attributes: { "startup.phase": "heartbeat.record" },
           }),
