@@ -7,13 +7,14 @@ import { Platform, View } from "react-native";
 import Svg, { Rect, Text } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
-import { countGlyphs, projectIconColorClassNames, type ProjectIconGlyph } from "../lib/projectIcon";
+import { lucideIconByName } from "../lib/lucideIconByName";
+import { countGlyphs, projectIconColorClassNames, type ProjectChipGlyph } from "../lib/projectIcon";
 
 const TILE_SIZE = 48;
 
 interface PendingTile {
   readonly key: string;
-  readonly glyph: ProjectIconGlyph;
+  readonly glyph: ReturnType<typeof decodeGlyphKey>;
   readonly promise: Promise<string>;
   readonly resolve: (uri: string) => void;
   readonly reject: () => void;
@@ -23,15 +24,32 @@ const tiles = new Map<string, PendingTile>();
 let pendingTiles: ReadonlyArray<PendingTile> = [];
 const listeners = new Set<() => void>();
 
-export function projectGlyphKey(glyph: ProjectIconGlyph): string {
-  return JSON.stringify(
-    glyph.kind === "emoji" ? ["emoji", glyph.emoji] : ["monogram", glyph.text, glyph.color],
-  );
+export function projectGlyphKey(glyph: ProjectChipGlyph): string {
+  switch (glyph.kind) {
+    case "emoji":
+      return JSON.stringify([glyph.kind, glyph.emoji]);
+    case "monogram":
+      return JSON.stringify([glyph.kind, glyph.text, glyph.color]);
+    case "lucide":
+      return JSON.stringify([glyph.kind, glyph.name, glyph.color]);
+  }
 }
 
-function decodeGlyphKey(key: string): ProjectIconGlyph {
-  const [kind, text, color] = JSON.parse(key) as [string, string, ProjectIconColor];
-  return kind === "emoji" ? { kind: "emoji", emoji: text } : { kind: "monogram", text, color };
+function decodeGlyphKey(key: string) {
+  const [kind, value, color] = JSON.parse(key) as
+    | ["emoji", string]
+    | ["monogram" | "lucide", string, ProjectIconColor];
+  switch (kind) {
+    case "emoji":
+      return { kind, emoji: value } as const;
+    case "monogram":
+      return { kind, text: value, color } as const;
+    case "lucide": {
+      const icon = lucideIconByName(value);
+      if (!icon) throw new Error(`Unknown Lucide project icon: ${value}`);
+      return { kind, icon, color } as const;
+    }
+  }
 }
 
 function rasterize(key: string): Promise<string> {
@@ -104,6 +122,7 @@ function captureTile(svg: Svg, tile: PendingTile) {
 }
 
 function GlyphCapture(props: { readonly tile: PendingTile }) {
+  const { glyph } = props.tile;
   const started = useRef(false);
   const capture = (svg: Svg | null) => {
     if (!svg || started.current) return;
@@ -115,22 +134,39 @@ function GlyphCapture(props: { readonly tile: PendingTile }) {
       pointerEvents="none"
       style={{ position: "absolute", left: -TILE_SIZE * 4, top: 0, opacity: 0 }}
     >
-      <Svg ref={capture} width={TILE_SIZE} height={TILE_SIZE}>
-        {props.tile.glyph.kind === "emoji" ? (
-          <Text
-            x={TILE_SIZE / 2}
-            y={TILE_SIZE * 0.8}
-            textAnchor="middle"
-            fontSize={TILE_SIZE * 0.8}
-          >
-            {props.tile.glyph.emoji}
-          </Text>
-        ) : (
-          <MonogramTile text={props.tile.glyph.text} color={props.tile.glyph.color} />
-        )}
-      </Svg>
+      {glyph.kind === "lucide" ? (
+        <LucideTile icon={glyph.icon} color={glyph.color} ref={capture} />
+      ) : (
+        <Svg ref={capture} width={TILE_SIZE} height={TILE_SIZE}>
+          {glyph.kind === "emoji" ? (
+            <Text
+              x={TILE_SIZE / 2}
+              y={TILE_SIZE * 0.8}
+              textAnchor="middle"
+              fontSize={TILE_SIZE * 0.8}
+            >
+              {glyph.emoji}
+            </Text>
+          ) : (
+            <MonogramTile text={glyph.text} color={glyph.color} />
+          )}
+        </Svg>
+      )}
     </View>
   );
+}
+
+function LucideTile({
+  icon: Icon,
+  color,
+  ref,
+}: {
+  readonly icon: NonNullable<ReturnType<typeof lucideIconByName>>;
+  readonly color: ProjectIconColor;
+  readonly ref: (svg: Svg | null) => void;
+}) {
+  const foreground = useResolveClassNames(projectIconColorClassNames(color).text);
+  return <Icon ref={ref} size={TILE_SIZE} color={String(foreground.color)} />;
 }
 
 function MonogramTile(props: { readonly text: string; readonly color: ProjectIconColor }) {

@@ -10,7 +10,9 @@ import IconFileDiff from "@tabler/icons-react-native/IconFileDiff";
 import IconRobot from "@tabler/icons-react-native/IconRobot";
 import { SymbolView as ExpoSymbolView } from "expo-symbols";
 import { withUniwind } from "uniwind";
+import { lucideIconByName } from "../../lib/lucideIconByName";
 import type { AppSymbolViewProps } from "./AppSymbol.android";
+import { renderAppSymbolSvg } from "./AppSymbolSvg";
 
 export type { SFSymbol } from "expo-symbols";
 export type { AppSymbolName, AppSymbolViewProps } from "./AppSymbol.android";
@@ -29,6 +31,9 @@ const CUSTOM_ICONS = {
 };
 
 function AppSymbolView(props: AppSymbolViewProps) {
+  if (typeof props.name === "object" && "lucide" in props.name) {
+    return renderAppSymbolSvg(lucideIconByName(props.name.lucide), props);
+  }
   const name = typeof props.name === "string" ? props.name : props.name.ios;
   const CustomIcon = CUSTOM_ICONS[name as keyof typeof CUSTOM_ICONS];
   if (CustomIcon) {
