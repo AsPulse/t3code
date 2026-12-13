@@ -70,7 +70,7 @@
               '';
             };
 
-        # @effect/tsgo が同梱する tsrs (`vp run typecheck` が使う) は /lib64 の ld.so を前提に
+        # @effect/tsgo が同梱する tsrs は /lib64 の ld.so を前提に
         # 動的リンクされている。pnpm store とハードリンクを共有しているので、ワークツリー内で
         # コピーしてから patchelf する。interpreter が一致すれば何もしない。
         patchNativeBinaries =

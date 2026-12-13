@@ -8,7 +8,7 @@ carry/fork-release     aspulse-v* タグの push で Linux x64 CLI tarball を�
 carry/telemetry-off-skips-identity-read テレメトリ無効時は識別子のために anonymous ID ファイルや T3 Connect のリンク済みユーザー ID を読まない
 carry/send-button-context-menu-queue 実行中のターンで送信ボタンを右クリックすると Queue / Steer を選べるメニューを出す
 # carry/bot-workspace-sidebar carry/bots に統合
-carry/nested-subagents-in-lineage Lineage パネルで、サブエージェントが起動したサブエージェント（子孫）を入れ子で表示する
+carry/nested-subagents-in-lineage Lineage パネルで子孫サブエージェントを入れ子表示する（v0.1.16 から upstream #49751 の子孫取得処理を利用）
 # carry/bot-tasks-wakeup carry/bots に統合
 # carry/bot-context-rotation carry/bots に統合
 carry/bots             Bot Workspace・Work/Bots 2 モードサイドバー（横スクロールで切替）・Bot 管理 MCP・Bot タスク自動タグと完了ウェイク・汎用コンテキストローテーション（bot-workspace-sidebar / bot-tasks-wakeup / bot-context-rotation を統合）

@@ -22,7 +22,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
 ## 全体構成（`astra-fable` ベース）
 
 - **トップ（このスレッド）**: 事前確認、並列 `delegate_task` の起動と回収、`meta` ブランチ更新、detached HEAD でのリリース組み立て・統合検証、`carry/*` と `aspulse-<tag>` タグの push、CI（Fork Release）結果の確認を担当する。
-- **各 `carry/*`（および `upstream-pr/*`）担当**: 独立したブランチごとに 1 本ずつ、**GPT-6.3 Astra オーケストレーター兼実装者**（`codex` / `gpt-6.3-astra`, `reasoningEffort: "high"`, `isolation: "worktree"`, `role: "general"`, `mode: "async"`）を並列で起動する。各 `Astra 6.3` は単一コンテキストで上流調査・`drop` / `trim` / `port` 判定・設計・移植実装（`fixup!` 畳み込み規則を含む）・ローカル検証（`direnv exec . vp i` / `vp run typecheck` / 関連テスト）まで一貫して引き切り、`port` / `trim` のときはローカルコミット前に **Claude 側の差分・`range-diff` レビュー**（`isolation: "shared"`, `role: "review"`, `mode: "async"`）を必ず受けて仕上げる。
+- **各 `carry/*`（および `upstream-pr/*`）担当**: 独立したブランチごとに 1 本ずつ、**GPT-6.3 Astra オーケストレーター兼実装者**（`codex` / `gpt-6.3-astra`, `reasoningEffort: "high"`, `isolation: "worktree"`, `role: "general"`, `mode: "async"`）を並列で起動する。各 `Astra 6.3` は単一コンテキストで上流調査・`drop` / `trim` / `port` 判定・設計・移植実装（`fixup!` 畳み込み規則を含む）・ローカル検証（`direnv exec . vp i` / `vp run check` / 関連テスト）まで一貫して引き切り、`port` / `trim` のときはローカルコミット前に **Claude 側の差分・`range-diff` レビュー**（`isolation: "shared"`, `role: "review"`, `mode: "async"`）を必ず受けて仕上げる。
 - **`meta`（`flake.nix` 等）調査担当**: 並行して 1 本、**GPT-6.3 Astra**（`codex` / `gpt-6.3-astra`, `reasoningEffort: "high"`, `isolation: "worktree"`, `role: "general"`, `mode: "async"`）を起動し、`flake.nix`・`flake.lock`・`scripts/build-mac.sh`・`scripts/build-android.sh`・`hooks/*` 等に upstream 追従の変更が必要かを調査・一時検証してパッチ提案を返す。原則 `Astra 6.3 (high)` 単独で完結させ、複雑な判断がある場合のみレビュー／セカンドオピニオンを使うかトップへ報告する。
 
 > **注意（二重 worktree 防止）**: トップが `isolation: "worktree"` で直接 `Astra 6.3` を起動するため、各子エージェント内でさらに `/astra-fable`（`$astra-fable`）スキルを起動させないこと（worktree が二重にネストする）。トップは必ず下のブリーフを埋めて `delegate_task` で起動する。
@@ -90,7 +90,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
 1. **結果の精査**:
    - 各 carry の判定（`port` / `trim` / `drop`）、使用したレビュアーモデルとレビュー対応結果、新 SHA、検証結果、懸念点を確認する。
    - 収束しなかった carry、仕様上の判断が必要な `trim` / `drop`、未解決の大きな懸念がある場合は、タグ打ちに進まずユーザーに確認を求める。
-   - **devshell 依存のリカバリ**: `meta` 調査で `flake.nix` の更新が必要と判明し、それが原因で一部の carry が `vp i` / `vp run typecheck` を通せなかった場合は、先に下のステップで `meta` の `flake.nix` を更新してから、該当 carry だけ検証し直す（必要なら新しい `delegate_task` を出す）。
+   - **devshell 依存のリカバリ**: `meta` 調査で `flake.nix` の更新が必要と判明し、それが原因で一部の carry が `vp i` / `vp run check` を通せなかった場合は、先に下のステップで `meta` の `flake.nix` を更新してから、該当 carry だけ検証し直す（必要なら新しい `delegate_task` を出す）。
 2. **`meta` ブランチの更新**（変更がある場合）:
    - `git worktree list` で `meta` ブランチの worktree（なければ `meta:README.md` の手順どおり一時 worktree を作成）を確認し、clean であることを確かめる（既存の `meta` worktree が dirty ならユーザーに確認する）。
    - `series` を更新する:
@@ -115,7 +115,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
    - 各 carry について、必要なら `git range-diff "$OLD..origin/<branch>" "$NEW..<new-sha>"` で元の差分との対比をスポット確認する。
 3. 統合状態で検証する（NixOS 上で PATH が足りない場合は `direnv exec . <cmd>` を使う）:
    - `direnv exec . vp i`
-   - 影響範囲の `direnv exec . vp run typecheck` および関連テスト
+   - `direnv exec . vp run check` および関連テスト
    - `carry/fork-release` の CI に通る見込みを確かめるため、問題なければ `direnv exec . vp run build:desktop:bundle` 等のビルド確認も行う（ただしシステム再起動や dotfiles 変更はしない）。
 
 ### 5. パッチブランチと最初の `aspulse-$NEW` タグを push してリリースを確認する
@@ -188,7 +188,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
 3. **設計・移植実装・ローカル検証（一貫担当）**:
    - コードを読み、`<NEW>`（または依存先新 SHA）に対する最小かつ本質的な対応方針とスコープを確定してください（元のコミット構造を活かすか、構造変更に合わせて整理するかも決める）。
    - 元の carry に、同じ carry の前のコミットを直す後追い修正（`fixup!` コミットを含む）が混ざっていれば、直す対象のコミットに畳んだ構成で載せ直してください。前のコミットを土台にした別の機能は分けたままにします（`meta:README.md` の「パッチに修正を足す」）。
-   - 自分で移植を実装し、`direnv exec . vp i`・影響範囲の `direnv exec . vp run typecheck`・関連する `vp test run`・`vp run check:changed` 等のローカル検証をすべて実行して通してください。
+   - 自分で移植を実装し、`direnv exec . vp i`・`direnv exec . vp run check <対象パス...>`・関連する `vp test run`・`vp run check:changed` 等のローカル検証をすべて実行して通してください。
 4. **Claude 側への差分・`range-diff` レビュー依頼（`port` / `trim` では必須・ローカルコミット前）**:
    - 実装とローカル検証がすべて通ったら、最終ローカルコミット前に `delegate_task` で Claude 側のレビュアーを起動してください。
    - レビュアーモデルの確定規則:
@@ -217,7 +217,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
    - 上流の類似機能調査結果（根拠となる PR・コミット・コード箇所）
    - 新しい先頭コミット SHA（`git rev-parse HEAD`）と `<NEW>`（または依存先 SHA）からのコミット一覧（`drop` の場合は「なし」）
    - 元の carry からの差分変化の要点（削った点・仕様変更・注意点）
-   - 実行した検証コマンドと実際の結果（もし `meta:flake.nix` 起因で `vp i` / `typecheck` 等が動かなかった場合はその旨とエラー内容）
+   - 実行した検証コマンドと実際の結果（もし `meta:flake.nix` 起因で `vp i` / `vp run check` 等が動かなかった場合はその旨とエラー内容）
    - 使用したレビュアーモデル（`claude-opus-5-5` / `claude-fable-5-2`、引き上げた場合はその理由）、レビュー指摘と対応内容（見送った指摘とその根拠を含む）（`drop` の場合は「レビュー不要」）
    - `meta:series` の更新案（そのまま / メモ更新案 / コメントアウト案）
    - 残った懸念点
@@ -256,7 +256,7 @@ AsPulse/t3code fork を新しい upstream リリースタグへ追従し、そ�
    - `package.json`（`packageManager` の pnpm バージョン、`engines` の Node バージョン、`vite-plus`、`@effect/tsgo`、Playwright、Electron、`electron-builder` 等）
    - `pnpm-lock.yaml`、`rust-toolchain*`、`native/`、`.vite-hooks/`
    - `.github/workflows/release-desktop.yml`、`.github/actions/setup-ci-deps/`、`scripts/`（パッケージング・署名・manifest 配置など）
-2. 現行の `meta:flake.nix` でこの worktree（`<NEW>`）に対して `direnv exec . vp i` や `direnv exec . vp run typecheck` 等が NixOS 上で実際に動くか実測する。
+2. 現行の `meta:flake.nix` でこの worktree（`<NEW>`）に対して `direnv exec . vp i` や `direnv exec . vp run check` 等が NixOS 上で実際に動くか実測する。
    - `pins.pnpm`（`x86_64-linux` / `aarch64-darwin` 両ターゲットのバージョンとハッシュ）が一致しているか
    - `patchNativeBinaries`（`@effect/tsgo` の `tsrs` パス等）や `vp` シム、Playwright Chromium、Node バージョン、Android devshell が壊れていないか
 3. `meta:scripts/build-mac.sh`・`meta:scripts/build-android.sh`・`meta:hooks/*` が `<NEW>` のビルド・hook 構成と整合しているか静的に確認する（実行はしない）。

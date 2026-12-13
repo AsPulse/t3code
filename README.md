@@ -83,7 +83,7 @@ hook は、`meta` ブランチにコミットされた `agents-override.md` や 
 NixOS でそのまま動かないものは `vp` シムが吸収します。
 
 - `vp i` は常に devshell の `pnpm install` で入れます。vite-plus 1.8 未満のローカル CLI は自分で落とした pnpm を使い、NixOS では起動できないためです。古い node_modules が残った worktree でも、`vp i` 1 回で新しい vite-plus に上がります
-- `vp` を起動するたびに、`@effect/tsgo` が同梱する `tsrs`（`vp run typecheck` が使う）を NixOS の ld.so 向けに patchelf します。pnpm store とハードリンクを共有しているので、worktree 内でコピーしてから書き換えます。`pnpm install` を直接実行した場合も、次の `vp` で直ります
+- `vp` を起動するたびに、`@effect/tsgo` が同梱する `tsrs` を NixOS の ld.so 向けに patchelf します。pnpm store とハードリンクを共有しているので、worktree 内でコピーしてから書き換えます。`pnpm install` を直接実行した場合も、次の `vp` で直ります
 
 `meta` を隣に worktree として置いておき、メイン checkout と T3 Code の worktree 親ディレクトリに `.envrc` を配置します。親ディレクトリに置いておけば、新しく作った worktree ごとに `direnv allow` し直す必要がありません。
 
@@ -100,6 +100,8 @@ mkdir -p ~/.t3/worktrees/t3code
 printf 'use flake %s\n' "$meta_dir" > ~/.t3/worktrees/t3code/.envrc
 direnv allow ~/.t3/worktrees/t3code
 ```
+
+v0.1.16 以降は `vp run check <paths>` で対象ファイルの整形・lint・型をまとめて検査できます。全体を確認する場合は `vp run check` を使います。Effect のルールを読み込むには `run` が必要です。
 
 direnv が自動で走らない環境（エージェントや単発コマンド）では、`direnv exec . <cmd>` または `nix develop ../t3code-meta -c <cmd>` で実行します。
 
