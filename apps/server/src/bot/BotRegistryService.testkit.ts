@@ -21,6 +21,7 @@ import * as Bots from "./BotRegistryService.ts";
 
 export const projectId = ProjectId.make("project:bots");
 export const otherId = ProjectId.make("project:other");
+export const residentProjectId = ProjectId.make("project:resident");
 export const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
 export const projectOverrides = {
   defaultRuntimeMode: "approval-required",
@@ -29,7 +30,7 @@ export const projectOverrides = {
   futureSetting: { value: 42 },
 } satisfies ProjectSettingsOverrides & { futureSetting: unknown };
 
-const projects = [projectId, otherId].map((id): Project => ({
+const projects = [projectId, otherId, residentProjectId].map((id): Project => ({
   id,
   title: id,
   workspaceRoot: `/not-used/${id}`,
@@ -40,7 +41,7 @@ const projects = [projectId, otherId].map((id): Project => ({
   deletedAt: null,
 }));
 
-const layerAdapter = ProviderAdapterRegistry.layerSingle({
+export const layerAdapter = ProviderAdapterRegistry.layerSingle({
   instanceId: modelSelection.instanceId,
   driver: ProviderDriverKind.make("codex"),
   getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
