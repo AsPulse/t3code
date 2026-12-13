@@ -57,6 +57,8 @@ function editBot(bot?: BotEntry) {
     flushPrompt: bot?.contextRotation?.flushPrompt ?? "",
     bootstrapPrompt: bot?.contextRotation?.bootstrapPrompt ?? "",
     tokenThreshold: bot?.contextRotation?.tokenThreshold?.toString() ?? "",
+    idleMinutes: bot?.contextRotation?.idleMinutes?.toString() ?? "",
+    minIdleTurns: bot?.contextRotation?.minIdleTurns?.toString() ?? "",
     rotateBeforeCacheExpires: bot?.contextRotation?.rotateBeforeCacheExpires ?? false,
   };
 }
@@ -151,11 +153,15 @@ export function BotWorkspaceSettings({
   };
 
   const tokenThreshold = botEditor?.tokenThreshold ? Number(botEditor.tokenThreshold) : undefined;
+  const idleMinutes = botEditor?.idleMinutes ? Number(botEditor.idleMinutes) : undefined;
+  const minIdleTurns = botEditor?.minIdleTurns ? Number(botEditor.minIdleTurns) : undefined;
   const canSave =
     botEditor !== null &&
     botEditor.name.trim() !== "" &&
     (!botEditor.enabled || botEditor.flushPrompt.trim() !== "") &&
-    (tokenThreshold === undefined || (Number.isSafeInteger(tokenThreshold) && tokenThreshold > 0));
+    [tokenThreshold, idleMinutes, minIdleTurns].every(
+      (value) => value === undefined || (Number.isSafeInteger(value) && value > 0),
+    );
 
   const submitBot = async () => {
     if (!canSave) return;
@@ -167,7 +173,9 @@ export function BotWorkspaceSettings({
       flushPrompt !== "" ||
       bootstrapPrompt !== "" ||
       rotateBeforeCacheExpires ||
-      tokenThreshold !== undefined;
+      tokenThreshold !== undefined ||
+      idleMinutes !== undefined ||
+      minIdleTurns !== undefined;
     const result = await save({
       name: name.trim(),
       ...(bot ? { botId: bot.id } : newBotModel()),
@@ -179,6 +187,8 @@ export function BotWorkspaceSettings({
               bootstrapPrompt,
               rotateBeforeCacheExpires,
               ...(tokenThreshold === undefined ? {} : { tokenThreshold }),
+              ...(idleMinutes === undefined ? {} : { idleMinutes }),
+              ...(minIdleTurns === undefined ? {} : { minIdleTurns }),
             },
           }
         : {}),
@@ -334,22 +344,27 @@ export function BotWorkspaceSettings({
                   </div>
                   {botEditor.enabled ? (
                     <>
-                      <div className="flex flex-col gap-1">
-                        <Label htmlFor={`${rotationId}-threshold`}>{gt`Token threshold`}</Label>
-                        <Input
-                          id={`${rotationId}-threshold`}
-                          type="number"
-                          min={1}
-                          step={1}
-                          value={botEditor.tokenThreshold}
-                          onChange={(event) =>
-                            setBotEditor({
-                              ...botEditor,
-                              tokenThreshold: event.currentTarget.value,
-                            })
-                          }
-                        />
-                      </div>
+                      {(
+                        [
+                          ["tokenThreshold", gt`Token threshold`],
+                          ["idleMinutes", gt`Idle timeout (minutes)`],
+                          ["minIdleTurns", gt`Minimum turns for idle rotation`],
+                        ] as const
+                      ).map(([field, label]) => (
+                        <div key={field} className="flex flex-col gap-1">
+                          <Label htmlFor={`${rotationId}-${field}`}>{label}</Label>
+                          <Input
+                            id={`${rotationId}-${field}`}
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={botEditor[field]}
+                            onChange={(event) =>
+                              setBotEditor({ ...botEditor, [field]: event.currentTarget.value })
+                            }
+                          />
+                        </div>
+                      ))}
                       <div className="flex items-center justify-between gap-2">
                         <Label htmlFor={`${rotationId}-cache`}>
                           {gt`Rotate before the prompt cache expires`}
