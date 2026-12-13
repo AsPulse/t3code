@@ -13294,5 +13294,15 @@
     ")"
   ],
   "c868b348e6b2f4b0": "대기열에서 제거",
-  "a8edc9a3b31cf829": "대기열에서 제거?"
+  "a8edc9a3b31cf829": "대기열에서 제거?",
+  "bfdf8db2738570cb": "위임",
+  "d8116f5e5b16f329": "위임 작업 권한",
+  "0113f1438f131a82": "서브에이전트",
+  "aefbf114a9f399ce": "Delegation",
+  "8b1593c76d44343b": "Select one environment to edit its overrides.",
+  "d73e8ef7694e0de5": "공급자와 모델별로 위임된 작업의 권한을 덮어씁니다. 작업을 위임하는 에이전트가 모드를 명시적으로 요청하면 해당 모드가 우선합니다.",
+  "0f0ef7cfca80f398": "Add override",
+  "3a6cc2ccead5e6d8": "All models",
+  "6b44b1afb92f3178": "권한",
+  "84fc1036293dd1e9": "Remove override"
 }
