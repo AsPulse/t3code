@@ -8,6 +8,8 @@ export type ThreadActionMenuId =
   | "find"
   | "popout"
   | "new-thread-on-branch"
+  | "move-to-work"
+  | "move-to-bots"
   | "turn-into-project"
   | "project-settings"
   | "pin"
@@ -105,6 +107,7 @@ export interface ThreadActionMenuState {
   readonly canOperate: boolean;
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
+  readonly botMove?: "move-to-work" | "move-to-bots" | null;
   readonly canFind?: boolean;
   /** Labs pop-out windows are on, or the thread has a window to return from. */
   readonly canPopout?: boolean;
@@ -644,6 +647,19 @@ export function buildThreadActionMenuItems(
             icon: "monitor-up",
             // A move waits for nothing: the server refuses one while a turn runs.
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.botMove
+      ? [
+          {
+            id: state.botMove,
+            label: resolve(
+              state.botMove === "move-to-work"
+                ? msg("Move to Work sidebar")
+                : msg("Move to Bots sidebar"),
+            ),
+            icon: "bot",
           },
         ]
       : []),
