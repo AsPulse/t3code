@@ -11,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as HandoffTestkit from "../peer/handoff/ThreadHandoff.testkit.ts";
 import { McpSchema, McpServer } from "effect/ai";
 
+import { BotContextRotationService } from "../bot/BotContextRotationService.ts";
 import { BotRegistryService } from "../bot/BotRegistryService.ts";
 import { AssetSigner } from "../assets/AssetSigner.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
@@ -70,6 +71,7 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(AnalyticsService)({}),
   Layer.mock(AssetSigner)({}),
   Layer.mock(BotRegistryService)({}),
+  Layer.mock(BotContextRotationService)({}),
   Layer.mock(DeviceService)({}),
   Layer.mock(DocumentText)({}),
   Layer.mock(EnvironmentThemeService)({}),

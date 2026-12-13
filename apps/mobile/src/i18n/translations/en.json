@@ -13916,5 +13916,8 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Remove from queue",
-  "a8edc9a3b31cf829": "Remove from queue?"
+  "a8edc9a3b31cf829": "Remove from queue?",
+  "087f165ac848d2e7": "Rotating context…",
+  "e5b47cdfe4f5dcb7": "Context rotation failed",
+  "13505f1a10fc7019": "Context rotated"
 }

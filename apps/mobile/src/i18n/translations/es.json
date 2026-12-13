@@ -14143,5 +14143,8 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Quitar de la cola",
-  "a8edc9a3b31cf829": "¿Quitar de la cola?"
+  "a8edc9a3b31cf829": "¿Quitar de la cola?",
+  "087f165ac848d2e7": "Rotando el contexto…",
+  "e5b47cdfe4f5dcb7": "No se pudo rotar el contexto",
+  "13505f1a10fc7019": "Contexto rotado"
 }

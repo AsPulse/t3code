@@ -25105,5 +25105,13 @@
   "e63f751a0925938d": "Boty dodatkowe",
   "373a698f1c83cdad": "Przełącz panel Boty",
   "310a0d0fe4dd3c90": "Otwórz głównego bota",
-  "d53288636429fbbe": "Zmień nazwę bota"
+  "087f165ac848d2e7": "Rotowanie kontekstu…",
+  "e5b47cdfe4f5dcb7": "Nie udało się zrotować kontekstu",
+  "13505f1a10fc7019": "Kontekst zrotowany",
+  "33c1c64b13b7c2ba": "Edytuj bota",
+  "1f457e2aead14735": "Rotacja kontekstu",
+  "2a9173d5e5f486f2": "Próg tokenów",
+  "517327095d4fc523": "Odśwież kontekst przed wygaśnięciem cache promptów",
+  "7f9306118f6d6f0e": "Polecenie podsumowania",
+  "6c00abafc150c6ad": "Polecenie startowe"
 }

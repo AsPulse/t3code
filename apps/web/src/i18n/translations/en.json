@@ -23153,5 +23153,13 @@
   "e63f751a0925938d": "Secondary Bots",
   "373a698f1c83cdad": "Toggle Bots sidebar",
   "310a0d0fe4dd3c90": "Open Primary Bot",
-  "d53288636429fbbe": "Rename bot"
+  "087f165ac848d2e7": "Rotating context…",
+  "e5b47cdfe4f5dcb7": "Context rotation failed",
+  "13505f1a10fc7019": "Context rotated",
+  "33c1c64b13b7c2ba": "Edit bot",
+  "1f457e2aead14735": "Context rotation",
+  "2a9173d5e5f486f2": "Token threshold",
+  "517327095d4fc523": "Rotate before the prompt cache expires",
+  "7f9306118f6d6f0e": "Flush prompt",
+  "6c00abafc150c6ad": "Bootstrap prompt"
 }
