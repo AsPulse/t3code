@@ -9,7 +9,7 @@ import * as DateTime from "effect/DateTime";
 const MIN_CONTEXT_TOKENS = COMPACTION_SUGGESTION_MIN_TOKENS;
 // Start this long before the cache expires: enough for the session to resume
 // and send the compaction while the cache is still warm.
-const LEAD_MS = 2 * 60_000;
+export const LEAD_MS = 2 * 60_000;
 
 export type IdleCompactionRecords = Pick<
   OrchestrationV2ThreadProjection,
@@ -61,7 +61,12 @@ export function idleCompactionWindow(
   if (latestRun?.status !== "completed" || latestRun.completedAt === null) return null;
   const message = messages.find((candidate) => candidate.id === latestRun.userMessageId);
   // Never compact a compaction, so one idle spell compacts at most once.
-  if (message === undefined || message.text.trim().toLowerCase() === "/compact") return null;
+  if (
+    message === undefined ||
+    message.maintenance !== undefined ||
+    message.text.trim().toLowerCase() === "/compact"
+  )
+    return null;
   if (
     runtimeRequests.some((request) => request.status === "pending") ||
     // A pending merge-back belongs to the user's next message.

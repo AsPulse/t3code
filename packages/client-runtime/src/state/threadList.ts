@@ -492,6 +492,7 @@ export function searchThreadList<
 /** The thread list's older-settled scope per environment: its scoped projects, or every project. */
 export function resolveOlderSettledScopes(input: {
   readonly environmentIds: ReadonlyArray<EnvironmentId>;
+  readonly space?: OlderSettledScope["space"];
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly projectRefs?:
     | ReadonlyArray<{
@@ -502,8 +503,9 @@ export function resolveOlderSettledScopes(input: {
     | undefined;
 }): ReadonlyArray<OlderSettledScope> {
   const { environmentIds, scopedProjectKeys = null, projectRefs = null } = input;
+  const space = input.space === undefined ? {} : { space: input.space };
   if (scopedProjectKeys === null && projectRefs === null) {
-    return environmentIds.map((environmentId) => ({ environmentId, projectIds: null }));
+    return environmentIds.map((environmentId) => ({ environmentId, projectIds: null, ...space }));
   }
   return environmentIds.flatMap((environmentId): ReadonlyArray<OlderSettledScope> => {
     const projectIds =
@@ -515,7 +517,7 @@ export function resolveOlderSettledScopes(input: {
               key.startsWith(prefix) ? [ProjectId.make(key.slice(prefix.length))] : [],
             );
           })();
-    return projectIds.length === 0 ? [] : [{ environmentId, projectIds }];
+    return projectIds.length === 0 ? [] : [{ environmentId, projectIds, ...space }];
   });
 }
 

@@ -12,6 +12,7 @@ import type {
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
@@ -28,6 +29,7 @@ import * as McpSessionRegistryTestkit from "../../mcp/McpSessionRegistry.testkit
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as PreviewAgentActivity from "../../preview/PreviewAgentActivity.ts";
+import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
 import * as WorktreeSetupTracker from "../../project/WorktreeSetupTracker.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
@@ -40,6 +42,7 @@ import * as EffectOutbox from "../EffectOutbox.ts";
 import * as EffectWorker from "../EffectWorker.ts";
 import type * as EventSink from "../EventSink.ts";
 import * as Orchestrator from "../Orchestrator.ts";
+import * as ProjectStore from "../ProjectStore.ts";
 import * as ProjectionStore from "../ProjectionStore.ts";
 import type * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../ProviderRuntimeRecoveryService.ts";
@@ -198,6 +201,7 @@ export interface ProviderReplayLayerOptions {
   readonly responseStreamingMode?: ResponseStreamingMode;
   /** Server settings over the harness defaults, such as to enable a provider instance. */
   readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
+  readonly serverSettings?: Layer.Layer<ServerSettings.ServerSettingsService>;
   /** Lets a test hold a projection read open to order concurrent dispatches. */
   readonly wrapProjectionStore?: (
     store: ProjectionStore.ProjectionStoreV2Shape,
@@ -393,6 +397,26 @@ export function layerWithRegistry<Error>(
         runForThread: options.worktreeSetup?.run ?? (() => Effect.succeed({ status: "no-script" })),
       }),
     ),
+    Layer.provide(
+      Layer.unwrap(
+        Effect.map(ProjectStore.ProjectStoreV2, (projects) =>
+          Layer.mock(ProjectService.ProjectService)({
+            getById: (id, options) =>
+              projects.get(id, options).pipe(
+                Effect.map(Option.map((row) => ({ ...row, id }))),
+                Effect.mapError(
+                  (cause) =>
+                    new ProjectService.ProjectOperationError({
+                      operation: "read-project",
+                      projectId: id,
+                      cause,
+                    }),
+                ),
+              ),
+          }),
+        ),
+      ).pipe(Layer.provide(ProjectStore.layer)),
+    ),
     Layer.provide(ProviderTurnStartServiceTestkit.layer),
     Layer.provide(
       Layer.mergeAll(
@@ -401,7 +425,7 @@ export function layerWithRegistry<Error>(
         ),
         layerMcpProviderSessions,
         McpSessionRegistryTestkit.layer,
-        layerServerSettings,
+        options.serverSettings ?? layerServerSettings,
         layerServerConfig,
       ),
     ),

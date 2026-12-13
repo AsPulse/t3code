@@ -3,10 +3,14 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import * as commandPalette from "../commandPaletteBus";
+import { useSidebarBotMode } from "../components/sidebar/sidebarBots";
 import * as newThread from "../hooks/useHandleNewThread";
 import * as settings from "../hooks/useSettings";
 import * as storage from "../hooks/useLocalStorage";
 import * as threadActions from "../lib/chatThreadActions";
+import { buildBotWorkspaceIndex } from "@t3tools/client-runtime/state/bot-workspace";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { botWorkspaceIndexAtom } from "../state/botWorkspace";
 import * as entities from "../state/entities";
 import * as projectsState from "../state/projects";
 import { useUiStateStore } from "../uiStateStore";
@@ -76,7 +80,7 @@ describe("new thread commands", () => {
     }
   });
 
-  it("starts in the project the sidebar is filtered to without opening the picker", () => {
+  it("uses the selected Work project only while its filter is visible", () => {
     using _settings = vi
       .spyOn(settings, "getClientSettings")
       .mockReturnValue(DEFAULT_CLIENT_SETTINGS);
@@ -92,22 +96,63 @@ describe("new thread commands", () => {
     const router = { state: { matches: [] } } as unknown as AnyRouter;
     using stack = new DisposableStack();
     stack.defer(installChatRouteCommands(router));
-    const idleKey = buildSidebarProjectSnapshots({
-      projects: [project("idle")],
-      groupScratchProjects: true,
-      settings: selectProjectGroupingSettings(DEFAULT_CLIENT_SETTINGS),
-      primaryEnvironmentId: null,
-      resolveEnvironmentLabel: () => null,
-    })[0]!.projectKey;
-    useUiStateStore.setState({ sidebarProjectScopeKeys: [idleKey] });
+    const projectKey = (id: string) =>
+      buildSidebarProjectSnapshots({
+        projects: [project(id)],
+        groupScratchProjects: true,
+        settings: selectProjectGroupingSettings(DEFAULT_CLIENT_SETTINGS),
+        primaryEnvironmentId: null,
+        resolveEnvironmentLabel: () => null,
+      })[0]!.projectKey;
+    useUiStateStore.setState({ sidebarProjectScopeKeys: [projectKey("idle")] });
     stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
+    const previousMode = useSidebarBotMode.getState();
+    stack.defer(() => useSidebarBotMode.setState(previousMode));
+    useSidebarBotMode.setState({ mode: "bots" });
 
-    register.mock.calls[0]![0]["chat.new"]!({
-      preventDefault: vi.fn(),
-      stopPropagation: vi.fn(),
-    } as unknown as KeyboardEvent);
+    const start = () =>
+      register.mock.calls[0]![0]["chat.new"]!({
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      } as unknown as KeyboardEvent);
+    start();
 
     expect(openPicker).not.toHaveBeenCalled();
     expect(handleNewThread).toHaveBeenCalledWith({ environmentId: "local", projectId: "idle" });
+
+    const local = EnvironmentId.make("local");
+    const index = buildBotWorkspaceIndex(
+      [
+        {
+          environmentId: local,
+          projectSettingsOverrides: {
+            [ProjectId.make("idle")]: { botWorkspace: { enabled: true, bots: [] } },
+          },
+        },
+      ],
+      local,
+    );
+    const get = appAtomRegistry.get.bind(appAtomRegistry);
+    using _bots = vi
+      .spyOn(appAtomRegistry, "get")
+      .mockImplementation(((atom: Parameters<typeof get>[0]) =>
+        atom === botWorkspaceIndexAtom ? index : get(atom)) as typeof get);
+    useSidebarBotMode.setState({ mode: "work" });
+    start();
+    expect(handleNewThread).toHaveBeenCalledOnce();
+    expect(openPicker).toHaveBeenCalledWith({ open: "new-thread-in" });
+
+    useUiStateStore.setState({ sidebarProjectScopeKeys: [projectKey("active")] });
+    useSidebarBotMode.setState({ mode: "bots" });
+    start();
+    expect(openPicker).toHaveBeenCalledTimes(2);
+    expect(handleNewThread).toHaveBeenCalledOnce();
+
+    useSidebarBotMode.setState({ mode: "work" });
+    start();
+    expect(handleNewThread).toHaveBeenLastCalledWith({
+      environmentId: "local",
+      projectId: "active",
+    });
   });
 });

@@ -1,8 +1,8 @@
-import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
+import { AppText } from "../../../components/ui/AppText";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
 
-/** The title of a workspace list tab: the brand and the connection status. */
 export function WorkspaceBrandTitle(props: {
+  readonly title: string;
   readonly accessibilityLabel: string;
   readonly onOpenEnvironments: () => void;
 }) {
@@ -11,11 +11,13 @@ export function WorkspaceBrandTitle(props: {
       grow
       onPress={props.onOpenEnvironments}
       brand={
-        <CompactBrandTitle
-          allowFontScaling={false}
+        <AppText
           accessibilityLabel={props.accessibilityLabel}
-          fit
-        />
+          className="text-xl font-semibold"
+          numberOfLines={1}
+        >
+          {props.title}
+        </AppText>
       }
     />
   );

@@ -208,7 +208,7 @@ describe("compact shell wire codec", () => {
       olderSettled: {
         before: "2026-10-01T00:01:00.000Z",
         asOfSequence: 420,
-        counts: [{ projectId: projectA, count: 80 }],
+        counts: [{ projectId: projectA, count: 80, spaces: { work: 60, bots: 19 } }],
       },
       projectIdentities: "digest-abc",
     };
@@ -250,6 +250,11 @@ describe("compact shell wire codec", () => {
         projects: [project],
         threads: [thread, makeFullThreadShell("thread:stream-2")],
         archivedThreads: [],
+        olderSettled: {
+          before: "2026-10-01T00:01:00.000Z",
+          asOfSequence: 12,
+          counts: [{ projectId: projectA, count: 3, spaces: { work: 1, bots: 2 } }],
+        },
       },
     } as const satisfies OrchestrationV2ShellStreamItem;
     const encodedSnapshot = JSON.parse(
@@ -352,7 +357,10 @@ describe("compact shell wire codec", () => {
     const olderPage = {
       snapshotSequence: 9,
       threads: [thread],
-      counts: [{ projectId: projectA, count: 3 }],
+      counts: [
+        { projectId: projectA, count: 3, spaces: { work: 1, bots: 2 } },
+        { projectId: projectB, count: 1 },
+      ],
     };
     expect(
       decodeOlderPage(

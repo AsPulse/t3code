@@ -2,7 +2,8 @@ import type { NativeStackNavigationOptions } from "@react-navigation/native-stac
 import { msg } from "gt-react-native";
 import { Platform } from "react-native";
 
-import { brandTitleOffset, CompactBrandTitle } from "../../../components/CompactBrandTitle";
+import { AppText } from "../../../components/ui/AppText";
+import { CompactBrandTitle } from "../../../components/CompactBrandTitle";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
 import { m, type MessageResolver } from "../../../i18n/messages";
 
@@ -23,22 +24,32 @@ export function getCompactBrandHeaderOptions(
 }
 
 export function getConnectionAwareBrandHeaderOptions(opts: {
+  readonly title: string;
+  readonly accessibilityLabel: string;
   readonly headerWidth: number;
   readonly trailingItemCount?: number;
   readonly onOpenEnvironments: () => void;
   readonly fallbackTitleStyle?: NativeStackNavigationOptions["headerTitleStyle"];
-  readonly resolve?: MessageResolver;
 }): NativeStackNavigationOptions {
   const maxWidth = Math.max(0, opts.headerWidth - 64 - 44 * (opts.trailingItemCount ?? 1));
 
   return {
-    ...getCompactBrandHeaderOptions(opts.fallbackTitleStyle, opts.resolve),
+    title: opts.title,
+    headerTitleStyle: opts.fallbackTitleStyle,
+    unstable_headerLeftItems: undefined,
     headerTitle: () => (
       <WorkspaceConnectionTitle
-        brand={<CompactBrandTitle />}
+        brand={
+          <AppText
+            accessibilityLabel={opts.accessibilityLabel}
+            className="text-xl font-semibold"
+            numberOfLines={1}
+          >
+            {opts.title}
+          </AppText>
+        }
         maxWidth={maxWidth}
         onPress={opts.onOpenEnvironments}
-        statusOffset={brandTitleOffset()}
       />
     ),
   };
