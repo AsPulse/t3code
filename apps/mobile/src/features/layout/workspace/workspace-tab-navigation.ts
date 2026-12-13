@@ -4,7 +4,7 @@ import {
   type SettingsPageTarget,
 } from "../../settings/components/settings-page-targets";
 import { settingsNavigationState } from "../../settings/settings-navigation";
-import type { WorkspaceTab } from "./workspace-tabs-state";
+import { isThreadListTab, type ThreadListTab, type WorkspaceTab } from "./workspace-tabs-state";
 
 type RouteLike = {
   readonly name: string;
@@ -85,7 +85,7 @@ export function threadHasPageOpened(routes: readonly RouteLike[], thread: Thread
 
 /** Whether a remembered chat, pull request or issue can still be opened. */
 export interface WorkspaceSelectionCheck {
-  readonly thread: (selection: ThreadSelection) => boolean;
+  readonly thread: (selection: ThreadSelection, tab: ThreadListTab) => boolean;
   readonly pullRequest: (selection: PullRequestSelection) => boolean;
   readonly issue: (selection: IssueSelection) => boolean;
 }
@@ -233,13 +233,13 @@ function keyedPage<Route extends RouteLike>(route: Route): Route & { readonly ke
 
 function detailRoute(
   state: { readonly routes: readonly RouteLike[] },
-  tab: "threads" | "pullRequests" | "issues",
+  tab: ThreadListTab | "pullRequests" | "issues",
   selections: WorkspaceSelections,
   check: WorkspaceSelectionCheck,
   seedPullRequest?: (identity: Omit<PullRequestSelection, "key">) => object,
 ): RouteLike | undefined {
-  if (tab === "threads") {
-    const draft = selections.threadsDraft;
+  if (isThreadListTab(tab)) {
+    const draft = tab === "threads" ? selections.threadsDraft : undefined;
     if (draft) {
       return (
         state.routes.find((route) => route.key === draft.key) ?? {
@@ -250,7 +250,7 @@ function detailRoute(
       );
     }
     const thread = selections.threads;
-    if (!thread || !check.thread(thread)) return undefined;
+    if (!thread || !check.thread(thread, tab)) return undefined;
     return (
       state.routes.find((route) => showsThread(route, thread)) ?? {
         key: thread.key,
@@ -324,14 +324,14 @@ export function workspaceTabNavigationState<
   const home = state.routes.find((route) => route.name === "Home") ?? { name: "Home" };
   const returnsToChat =
     !options.columns &&
-    tab === "threads" &&
+    isThreadListTab(tab) &&
     options.fromAnotherTab === true &&
     // Backing out of a draft discards it. A chat saved by an earlier launch has no route key:
     // this launch never showed it.
     selections.threadsDraft === undefined &&
     selections.threads?.key !== undefined;
   const detail =
-    (options.columns && (tab === "threads" || tab === "pullRequests")) || returnsToChat
+    (options.columns && (isThreadListTab(tab) || tab === "pullRequests")) || returnsToChat
       ? detailRoute(state, tab, selections, options.check, options.seedPullRequest)
       : undefined;
   const routes = [keyed(home), ...(detail ? [keyedPage(detail)] : []), ...overlays];

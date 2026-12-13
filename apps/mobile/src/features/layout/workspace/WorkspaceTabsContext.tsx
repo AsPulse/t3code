@@ -2,6 +2,7 @@ import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react"
 import { AsyncResult, Atom } from "effect/reactivity";
 import { createContext, use, useMemo, useState, type Dispatch, type ReactNode } from "react";
 
+import { botWorkspaceIndexAtom } from "../../../state/botWorkspace";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import {
@@ -62,6 +63,7 @@ type MobilePreferencesResult = Atom.Type<typeof mobilePreferencesAtom>;
 function resolveWorkspaceTabsSelection(
   state: WorkspaceTabsState,
   preferences: MobilePreferencesResult,
+  hasBotWorkspace: boolean,
 ): WorkspaceTabsState {
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
   const order = resolveWorkspaceTabOrder(saved?.navigationTabOrder);
@@ -69,6 +71,7 @@ function resolveWorkspaceTabsSelection(
     saved?.hiddenNavigationTabs,
     state.selectedTab,
     saved?.sharedSlotTab,
+    hasBotWorkspace,
   );
   const selected = resolveSelectedNavigationTab(order, hidden, state.selectedTab);
   return selected && selected !== state.selectedTab
@@ -81,6 +84,7 @@ function resolveWorkspaceTabsSelection(
 function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
   const stored = Atom.make(initialWorkspaceTabsState(selectedTab));
   const scrollOffsets: Record<WorkspaceSearchTab, number> = {
+    bots: 0,
     threads: 0,
     pullRequests: 0,
     issues: 0,
@@ -91,7 +95,11 @@ function createWorkspaceTabsModel(selectedTab?: WorkspaceTab) {
   return {
     stored,
     resolved: Atom.make((get) =>
-      resolveWorkspaceTabsSelection(get(stored), get(mobilePreferencesAtom)),
+      resolveWorkspaceTabsSelection(
+        get(stored),
+        get(mobilePreferencesAtom),
+        get(botWorkspaceIndexAtom).workspaces.length > 0,
+      ),
     ),
     getScrollOffset: (tab: WorkspaceSearchTab) => scrollOffsets[tab],
     recordScrollOffset: (tab: WorkspaceSearchTab, offset: number) => {

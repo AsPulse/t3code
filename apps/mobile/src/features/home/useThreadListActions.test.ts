@@ -175,6 +175,7 @@ vi.mock("../../state/threads", () => ({
         "updateMetadata",
         "regenerateTitle",
         "markUnread",
+        "setTag",
       ].map((action) => [
         action,
         async (request: {
@@ -270,6 +271,12 @@ describe("thread list operation permissions", () => {
       "2099-01-01T00:00:00.000Z",
     );
 
+    expect(state.requests).toEqual([]);
+  });
+
+  it("requires permission on the environment whose bot task tag would change", async () => {
+    const thread = makeThread({ environmentId: otherEnvironmentId });
+    expect(await useThreadListActions().setBotTask(thread, true)).toBe(false);
     expect(state.requests).toEqual([]);
   });
 

@@ -1,7 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import { BotId, ProjectId } from "@t3tools/contracts";
+import { BotId, CommandId, ProjectId } from "@t3tools/contracts";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as Settings from "../serverSettings.ts";
@@ -96,5 +99,67 @@ it.effect("rejects absent projects and bots and writes into disabled workspaces"
     expect(
       [absent, disabled, unknown].map((result) => Result.isFailure(result) && result.failure.code),
     ).toEqual(["project_not_found", "workspace_disabled", "bot_not_found"]);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("reads only the latest visible message of each enabled resident bot", () =>
+  Effect.gen(function* () {
+    const bots = yield* Bots.BotRegistryService;
+    const sql = yield* SqlClient.SqlClient;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    yield* bots.setWorkspace({ projectId: otherId, enabled: true });
+    const disabled = (yield* bots.upsert({ projectId: otherId, name: "Disabled" })).bots[0]!;
+    yield* bots.setWorkspace({ projectId, enabled: true });
+    const resident = (yield* bots.upsert({ projectId, name: "Resident" })).bots[0]!;
+    const assistant = (yield* bots.upsert({ projectId, name: "Assistant" })).bots.find(
+      (bot) => bot.name === "Assistant",
+    )!;
+    const deleted = (yield* bots.upsert({ projectId, name: "Deleted" })).bots.find(
+      (bot) => bot.name === "Deleted",
+    )!;
+    yield* bots.upsert({ projectId, name: "Empty" });
+
+    const older = "2026-01-01T00:00:00.000Z";
+    const latest = "2026-01-01T00:00:01.000Z";
+    const hidden = "2026-01-01T00:00:02.000Z";
+    const updated = "2026-01-01T00:00:03.000Z";
+    const long = "😀".repeat(210);
+    yield* sql`
+      INSERT INTO orchestration_v2_projection_messages
+        (message_id, thread_id, run_id, role, streaming, created_at, updated_at, payload_json, search_text)
+      VALUES
+        ('old', ${resident.threadId}, NULL, 'assistant', 0, ${older}, ${updated}, '{"text":"Older reply"}', NULL),
+        ('tie-a', ${resident.threadId}, NULL, 'assistant', 0, ${latest}, ${latest}, '{"text":"Tie loser"}', NULL),
+        ('tie-b', ${resident.threadId}, NULL, 'user', 0, ${latest}, ${updated}, '{"text":"Stored text"}', ${` \nQuoted\t  ${long} `}),
+        ('maintenance-prompt', ${resident.threadId}, 'rotation', 'user', 0, ${hidden}, ${hidden}, '{"text":"Rotate","maintenance":"bot_context_rotation"}', NULL),
+        ('maintenance-reply', ${resident.threadId}, 'rotation', 'assistant', 0, ${hidden}, ${hidden}, '{"text":"Summary for rotation"}', NULL),
+        ('streaming', ${resident.threadId}, 'live', 'assistant', 1, ${hidden}, ${hidden}, '{"text":"Unfinished reply"}', NULL),
+        ('agent', ${resident.threadId}, NULL, 'user', 0, ${hidden}, ${hidden}, '{"text":"Agent wake","createdBy":"agent"}', NULL),
+        ('attachment', ${resident.threadId}, NULL, 'user', 0, ${hidden}, ${hidden}, ${JSON.stringify({ text: ATTACHMENT_ONLY_BOOTSTRAP_PROMPT })}, NULL),
+        ('blank', ${resident.threadId}, NULL, 'assistant', 0, ${hidden}, ${hidden}, ${JSON.stringify({ text: " \n\t\u3000" })}, NULL),
+        ('reply', ${assistant.threadId}, 'done', 'assistant', 0, ${latest}, ${latest}, ${JSON.stringify({ text: "## Done\n- **Finished** `[reply](https://example.com/reply)`" })}, NULL),
+        ('deleted', ${deleted.threadId}, NULL, 'assistant', 0, ${hidden}, ${hidden}, '{"text":"Deleted thread"}', NULL),
+        ('disabled', ${disabled.threadId}, NULL, 'assistant', 0, ${hidden}, ${hidden}, '{"text":"Other workspace"}', NULL)
+    `;
+    yield* threads.dispatch({
+      type: "thread.delete",
+      commandId: CommandId.make("delete-resident-thread"),
+      threadId: deleted.threadId,
+    });
+
+    expect(yield* bots.latestMessages()).toEqual([
+      {
+        threadId: resident.threadId,
+        role: "user",
+        text: `Quoted ${"😀".repeat(193)}…`,
+        updatedAt: DateTime.makeUnsafe(updated),
+      },
+      {
+        threadId: assistant.threadId,
+        role: "assistant",
+        text: "Done Finished reply",
+        updatedAt: DateTime.makeUnsafe(latest),
+      },
+    ]);
   }).pipe(Effect.provide(layer)),
 );

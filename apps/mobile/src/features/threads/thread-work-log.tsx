@@ -1286,7 +1286,14 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     !isSystemNotice && !isUsageLimit && (row.icon === "alert" || row.icon === "warning");
   const failed = row.status === "failure";
   const toolIcon = row.workEntry.toolIcon ?? row.workEntry.toolSource?.icon ?? serverIcon;
-  const icon = reasoning ? "brain" : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
+  const systemNotification = notice.type === "notification" && notice.source.kind === "system";
+  const icon = systemNotification
+    ? notice.outcome === "failed"
+      ? "exclamationmark.circle"
+      : "t3-code"
+    : reasoning
+      ? "brain"
+      : (toolPresentation?.icon ?? workRowSymbolName(row.icon));
 
   return (
     <Animated.View
@@ -1324,7 +1331,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               : undefined
         }
         accessibilityLabel={
-          failed
+          failed && !systemNotification
             ? gt`${{ preview: accessiblePreview }}, tool call failed`
             : mcpSignInTarget !== null && mcpSignedIn
               ? gt`${{ preview: accessiblePreview }}, signed in`
@@ -1394,7 +1401,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
                       ? "accent-warning-foreground"
                       : iconIsDestructive
                         ? "accent-adaptive-rose-600-400"
-                        : failed
+                        : failed && !systemNotification
                           ? "accent-danger-foreground/40"
                           : undefined
                   }

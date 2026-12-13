@@ -267,6 +267,7 @@ type ThreadFeedEntryContent =
   | {
       readonly type: "run-fold";
       readonly deferredWorkItemIds?: ReadonlyArray<string>;
+      readonly maintenanceTime?: true;
       /** Set while the run works: the row shows a live timer and does not toggle. */
       readonly workingSince?: string;
       readonly id: string;
@@ -1332,6 +1333,7 @@ function threadFeedActivityIsVisible(
 
 interface ThreadFeedRunFold {
   readonly deferredWorkItemIds?: ReadonlyArray<string>;
+  readonly maintenanceTime?: true;
   readonly runId: RunId;
   readonly createdAt: string;
   readonly hiddenEntryIds: ReadonlySet<string>;
@@ -1660,24 +1662,27 @@ function deriveThreadFeedRunFolds(
             )
           : [],
       );
-      const label =
-        activeRunId === runId
-          ? resolve(msg("Rotating context…"))
-          : failedRunIds.has(runId) ||
-              entries.some(
-                (entry) =>
-                  entry.type === "activity-group" &&
-                  entry.activities.some(
-                    ({ projectedItem: { item } }) =>
-                      item.type === "run_interrupt_request" || item.type === "run_interrupt_result",
-                  ),
-              ) ||
-              latest?.status === "cancelled" ||
-              latest?.status === "interrupted"
-            ? resolve(msg("Context rotation failed"))
-            : resolve(msg("Context rotated"));
+      const active = activeRunId === runId;
+      const failed =
+        failedRunIds.has(runId) ||
+        entries.some(
+          (entry) =>
+            entry.type === "activity-group" &&
+            entry.activities.some(
+              ({ projectedItem: { item } }) =>
+                item.type === "run_interrupt_request" || item.type === "run_interrupt_result",
+            ),
+        ) ||
+        latest?.status === "cancelled" ||
+        latest?.status === "interrupted";
+      const label = active
+        ? resolve(msg("Rotating context…"))
+        : failed
+          ? resolve(msg("Context rotation failed"))
+          : resolve(msg("Context rotated"));
       foldsByAnchorId.set(prompt.id, {
         runId,
+        ...(!active && !failed ? { maintenanceTime: true } : {}),
         createdAt: latest?.completedAt ?? lastEntry.createdAt,
         historyEndOrdinal: feedEntryHistoryEndOrdinal(lastEntry),
         hiddenEntryIds: new Set(entries.map((entry) => entry.id)),
@@ -2440,6 +2445,7 @@ export function deriveThreadFeedPresentation(
         row.createdAt !== fold.createdAt ||
         row.historyEndOrdinal !== historyEndOrdinal ||
         row.label !== fold.label ||
+        row.maintenanceTime !== fold.maintenanceTime ||
         row.expanded !== expanded ||
         row.deferredWorkItemIds?.join("|") !== fold.deferredWorkItemIds?.join("|")
       ) {
@@ -2447,6 +2453,7 @@ export function deriveThreadFeedPresentation(
           type: "run-fold",
           id: `run-fold:${fold.runId}`,
           ...(fold.deferredWorkItemIds ? { deferredWorkItemIds: fold.deferredWorkItemIds } : {}),
+          ...(fold.maintenanceTime ? { maintenanceTime: true } : {}),
           createdAt: fold.createdAt,
           historyEndOrdinal,
           runId: fold.runId,

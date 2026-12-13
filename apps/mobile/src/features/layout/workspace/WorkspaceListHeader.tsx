@@ -71,14 +71,15 @@ function SidebarColumnHeader(
 
   return (
     <NativeStackScreenOptions
-      optionsVersion={[items, sidebar.width]}
+      optionsVersion={[items, sidebar.width, props.title, props.accessibilityLabel]}
       options={{
         ...getConnectionAwareBrandHeaderOptions({
+          title: props.title,
+          accessibilityLabel: props.accessibilityLabel,
           headerWidth: sidebar.width,
           trailingItemCount: items.length,
           onOpenEnvironments: props.onOpenEnvironments,
           fallbackTitleStyle: { fontSize: 18, fontWeight: "800" },
-          resolve: m,
         }),
         headerSearchBarOptions: {
           ref: searchBarRef,

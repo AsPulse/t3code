@@ -9,6 +9,7 @@ import {
   type NavigationTab,
 } from "./navigation-tab-order";
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
+import { botWorkspaceIndexAtom } from "../../../state/botWorkspace";
 import { mobilePreferencesAtom } from "../../../state/preferences";
 import { PullRequestGlyph } from "../../pull-requests/pullRequestGlyphs";
 import { useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
@@ -18,13 +19,13 @@ export const WORKSPACE_TAB_LABELS = {
   ...NAVIGATION_TAB_LABELS,
   ...(Platform.OS === "ios"
     ? {
-        threads: msg({ context: "navigation tab, list of chat threads" })`Chats`,
         pullRequests: msg({ context: "navigation tab, pull requests" })`PRs`,
       }
     : {}),
 };
 
 export const NAVIGATION_TAB_ICONS = {
+  bots: "robot",
   threads: "text.bubble",
   pullRequests: PullRequestGlyph.pullRequest,
   issues: "git.issue",
@@ -42,9 +43,18 @@ export function useNavigationTabOrder() {
 
 export function useHiddenNavigationTabs() {
   const preferences = useAtomValue(mobilePreferencesAtom);
+  const hasBotWorkspace = useAtomValue(
+    botWorkspaceIndexAtom,
+    (index) => index.workspaces.length > 0,
+  );
   const selected = useWorkspaceTabsSelector((state) => state.selectedTab) ?? "threads";
   const saved = AsyncResult.isSuccess(preferences) ? preferences.value : undefined;
-  return effectiveHiddenNavigationTabs(saved?.hiddenNavigationTabs, selected, saved?.sharedSlotTab);
+  return effectiveHiddenNavigationTabs(
+    saved?.hiddenNavigationTabs,
+    selected,
+    saved?.sharedSlotTab,
+    hasBotWorkspace,
+  );
 }
 
 export function useEnabledNavigationTabs() {
