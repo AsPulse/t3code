@@ -1,3 +1,5 @@
+import type { ScrollInputKind } from "@t3tools/contracts";
+
 // Wheel recognition follows Ardia v0.2.49: https://github.com/ardia-browser/ardia/blob/2763e843ef099bfe511a3278ace3142fe7924e13/packages/demo/src/shims/web/motion/swipe.ts
 const MAX_RELEASE_GAP_MS = 60;
 const MIN_RELEASE_GAP_MS = 25;
@@ -32,10 +34,12 @@ type Magnitude = { time: number; value: number };
 type Magnitudes = readonly [Magnitude, ...Magnitude[]];
 type Gesture =
   | { kind: "idle" }
-  | { kind: "swallowing"; last: Magnitude }
-  | { kind: "pending"; x: number; y: number; samples: Magnitudes }
-  | { kind: "tracking"; x: number; samples: Magnitudes }
-  | { kind: "ignored"; samples: Magnitudes };
+  | ((
+      | { kind: "swallowing"; last: Magnitude }
+      | { kind: "pending"; x: number; y: number; samples: Magnitudes }
+      | { kind: "tracking"; x: number; samples: Magnitudes }
+      | { kind: "ignored"; samples: Magnitudes }
+    ) & { phaseless: boolean });
 type PositionSample = { time: number; position: number };
 type Spring = { start: number; from: number; target: Page; velocity: number };
 type Motion =
@@ -104,6 +108,28 @@ function looksLikeMomentum(samples: Magnitudes) {
     latest.value <= peak * 0.85 &&
     ratios.every((ratio) => ratio >= 0.45 && ratio <= 0.985)
   );
+}
+
+function wheelMagnitude(input: WheelSample): Magnitude {
+  return { time: input.timeStamp, value: Math.hypot(input.deltaX, input.deltaY) };
+}
+
+function swallowsMomentum(last: Magnitude, sample: Magnitude) {
+  return (
+    sample.time - last.time <= MOMENTUM_GAP_MS &&
+    sample.value <= Math.max(2, last.value * MOMENTUM_JUMP)
+  );
+}
+
+function hasReleaseGap(samples: Magnitudes, time: number) {
+  return time - samples[0].time > releaseGap(samples);
+}
+
+export function startsPreciseSpaceSwipe(gesture: Gesture, input: WheelSample) {
+  if (!isPreciseWheel(input)) return false;
+  if (gesture.kind === "idle") return true;
+  if (gesture.kind === "swallowing") return !swallowsMomentum(gesture.last, wheelMagnitude(input));
+  return hasReleaseGap(gesture.samples, input.timeStamp);
 }
 
 export function spaceSwipeReleaseDelay(gesture: Gesture) {
@@ -208,7 +234,7 @@ export function releaseSpaceSwipe(state: SpaceSwipe, width: number, now: number)
     ...releaseMotion(state, width, now),
     gesture:
       gesture.kind === "tracking"
-        ? { kind: "swallowing", last: gesture.samples[0] }
+        ? { kind: "swallowing", last: gesture.samples[0], phaseless: gesture.phaseless }
         : { kind: "idle" },
   };
 }
@@ -224,40 +250,54 @@ function stepWheel(state: SpaceSwipe, delta: number, time: number, now: number):
   return page === state.page ? next : switchSpacePage(next, page, now);
 }
 
+function advanceDiscreteWheel(
+  state: SpaceSwipe,
+  { deltaX, deltaY, timeStamp }: WheelSample,
+  now: number,
+) {
+  const handled = Math.abs(deltaX) > Math.abs(deltaY);
+  return { state: handled ? stepWheel(state, deltaX, timeStamp, now) : state, handled };
+}
+
 export function advanceSpaceSwipe(
   previous: SpaceSwipe,
   input: WheelSample,
   width: number,
   now: number,
+  inputKind: ScrollInputKind = null,
+): { state: SpaceSwipe; handled: boolean } {
+  if (!isPreciseWheel(input)) return advanceDiscreteWheel(previous, input, now);
+  const next = advancePreciseSwipe(previous, input, width, now, inputKind === "phaseless");
+  return "phaseless" in next.state.gesture && next.state.gesture.phaseless
+    ? advanceDiscreteWheel(next.state, input, now)
+    : next;
+}
+
+function advancePreciseSwipe(
+  previous: SpaceSwipe,
+  input: WheelSample,
+  width: number,
+  now: number,
+  phaseless: boolean,
 ): { state: SpaceSwipe; handled: boolean } {
   const { timeStamp: time, deltaX, deltaY } = input;
   const scrollingX = -deltaX;
-  if (!isPreciseWheel(input)) {
-    const handled = Math.abs(deltaX) > Math.abs(deltaY);
-    return { state: handled ? stepWheel(previous, deltaX, time, now) : previous, handled };
-  }
 
-  const sample = { time, value: Math.hypot(deltaX, deltaY) };
+  const sample = wheelMagnitude(input);
   let state = previous;
   let { gesture } = previous;
-  if (gesture.kind === "swallowing") {
-    const { last } = gesture;
-    if (
-      time - last.time <= MOMENTUM_GAP_MS &&
-      sample.value <= Math.max(2, last.value * MOMENTUM_JUMP)
-    ) {
-      return { state: { ...state, gesture: { kind: "swallowing", last: sample } }, handled: true };
-    }
+  if (gesture.kind === "swallowing" && swallowsMomentum(gesture.last, sample)) {
+    return { state: { ...state, gesture: { ...gesture, last: sample } }, handled: true };
   }
-  if ("samples" in gesture && time - gesture.samples[0].time > releaseGap(gesture.samples)) {
+  if ("samples" in gesture && hasReleaseGap(gesture.samples, time)) {
     state = releaseSpaceSwipe(state, width, now);
     gesture = { kind: "idle" };
   }
   if (gesture.kind === "idle" || gesture.kind === "swallowing") {
-    if (state.motion.kind === "settling") {
+    if (!phaseless && state.motion.kind === "settling") {
       state = { ...state, motion: { kind: "holding", position: state.motion.position } };
     }
-    gesture = { kind: "pending", x: 0, y: 0, samples: [sample] };
+    gesture = { kind: "pending", x: 0, y: 0, samples: [sample], phaseless };
   } else {
     gesture = { ...gesture, samples: [sample, ...gesture.samples.slice(0, 11)] };
   }
@@ -277,7 +317,7 @@ export function advanceSpaceSwipe(
       return {
         state: {
           ...releaseMotion(state, width, now),
-          gesture: { kind: "ignored", samples: gesture.samples },
+          gesture: { kind: "ignored", samples: gesture.samples, phaseless: gesture.phaseless },
         },
         handled: false,
       };
@@ -285,17 +325,23 @@ export function advanceSpaceSwipe(
     if (x === 0 || 1.5 * horizontal < vertical) {
       return { state: { ...state, gesture: { ...gesture, x, y } }, handled: false };
     }
-    const start = motion.position;
-    const position = dragPosition(start, x, width);
-    motion = { kind: "dragging", position, start, history: [{ time, position }] };
-  } else if (motion.kind === "dragging") {
+    if (!gesture.phaseless) {
+      const start = motion.position;
+      const position = dragPosition(start, x, width);
+      motion = { kind: "dragging", position, start, history: [{ time, position }] };
+    }
+  } else if (!gesture.phaseless && motion.kind === "dragging") {
     const position = dragPosition(motion.start, x, width);
     const sampleTime = Math.max(time, motion.history[0].time);
     const recent = motion.history.filter((point) => sampleTime - point.time <= VELOCITY_WINDOW_MS);
     motion = { ...motion, position, history: [{ time: sampleTime, position }, ...recent] };
   }
   return {
-    state: { ...state, motion, gesture: { kind: "tracking", x, samples: gesture.samples } },
+    state: {
+      ...state,
+      motion,
+      gesture: { kind: "tracking", x, samples: gesture.samples, phaseless: gesture.phaseless },
+    },
     handled: true,
   };
 }
