@@ -93,6 +93,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.botsSetWorkspace]: "server",
   [WS_METHODS.botsUpsert]: "server",
   [WS_METHODS.botsDelete]: "server",
+  [WS_METHODS.botsLatestMessages]: "server",
   [WS_METHODS.serverSearchAcpRegistry]: "server",
   [WS_METHODS.serverPrepareAcpRegistryAgent]: "server",
   [WS_METHODS.serverUninstallAcpRegistryManagedBinary]: "server",

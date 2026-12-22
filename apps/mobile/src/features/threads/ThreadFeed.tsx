@@ -2411,6 +2411,11 @@ function renderFeedEntry(
             onOpenDetails={props.onOpenSetupDetails}
           />
         ) : null}
+        {entry.maintenanceTime ? (
+          <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+            {props.formatMessageTime(entry.createdAt)}
+          </Text>
+        ) : null}
       </View>
     );
   }

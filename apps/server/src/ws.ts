@@ -1233,6 +1233,7 @@ const SERVER_CONFIG_WS_RPC_TAGS = [
   WS_METHODS.botsSetWorkspace,
   WS_METHODS.botsUpsert,
   WS_METHODS.botsDelete,
+  WS_METHODS.botsLatestMessages,
   WS_METHODS.serverGetSettings,
   WS_METHODS.serverUpdateSettings,
   WS_METHODS.serverUpsertKeybinding,
@@ -2460,6 +2461,7 @@ export const layerServerConfigWsRpc = (options: {
         [WS_METHODS.botsSetWorkspace]: (input) => bots.setWorkspace(input),
         [WS_METHODS.botsUpsert]: (input) => bots.upsert(input),
         [WS_METHODS.botsDelete]: (input) => bots.delete(input),
+        [WS_METHODS.botsLatestMessages]: () => bots.latestMessages(),
         [WS_METHODS.serverGetSettings]: (_input) =>
           Effect.map(serverSettings.getSettings, (settings) =>
             ServerSettings.redactServerSettingsForClient(settings, settingsClient),

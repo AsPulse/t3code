@@ -28,6 +28,7 @@ import {
   threadEnvironment,
 } from "../../state/threads";
 import { queuedThreadKeysAtom } from "../../state/use-thread-outbox";
+import { BOT_TASK_TAG } from "@t3tools/contracts";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   beginPendingThreadOrder,
@@ -278,6 +279,7 @@ export function useThreadListActions(): {
   readonly snoozeThread: (thread: EnvironmentThreadShell, snoozedUntil: string) => Promise<boolean>;
   readonly unsnoozeThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly unsettleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
+  readonly setBotTask: (thread: EnvironmentThreadShell, tagged: boolean) => Promise<boolean>;
   readonly pinThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly unpinThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly setThreadAutoSettle: (
@@ -319,6 +321,7 @@ export function useThreadListActions(): {
   const unsettleMutation = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
   const snoozeMutation = useAtomCommand(threadEnvironment.snooze, { reportFailure: false });
   const unsnoozeMutation = useAtomCommand(threadEnvironment.unsnooze, { reportFailure: false });
+  const setTagMutation = useAtomCommand(threadEnvironment.setTag, { reportFailure: false });
   const pinMutation = useAtomCommand(threadEnvironment.pin, { reportFailure: false });
   const unpinMutation = useAtomCommand(threadEnvironment.unpin, { reportFailure: false });
   const markUnreadMutation = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
@@ -620,6 +623,28 @@ export function useThreadListActions(): {
     onSucceeded?: (value: unknown) => void,
   ) =>
     (await executeAction("unsettle", thread, undefined, restoreUnsettledAt, onSucceeded)) === true;
+  const setBotTask = async (thread: EnvironmentThreadShell, tagged: boolean) => {
+    const title = m(msg("Could not move thread"));
+    if (
+      !checkThreadOperationPermission(m, thread, title) ||
+      !environmentConfigLoaded(thread.environmentId)
+    )
+      return false;
+    selectionHaptic();
+    const result = await setTagMutation({
+      environmentId: thread.environmentId,
+      input: { threadId: thread.id, tag: BOT_TASK_TAG, tagged },
+    });
+    if (result._tag === "Failure") {
+      Dialog.alert(
+        title,
+        causeErrorText(result.cause, m(msg("The thread could not be moved.")), m),
+      );
+      return false;
+    }
+    return true;
+  };
+
   const pinThread = async (thread: EnvironmentThreadShell, restoreOrderKey?: string | null) => {
     if (!checkThreadOperationPermission(m, thread, m(msg("Could not pin thread")))) return false;
     if (!environmentConfigLoaded(thread.environmentId)) {
@@ -1763,6 +1788,7 @@ export function useThreadListActions(): {
     unsettleThread: useStableCallback((thread: EnvironmentThreadShell) =>
       unsettleThread(liveThread(thread)),
     ),
+    setBotTask: useStableCallback(setBotTask),
     pinThread: useStableCallback((thread: EnvironmentThreadShell) => pinThread(liveThread(thread))),
     unpinThread: useStableCallback((thread: EnvironmentThreadShell) =>
       unpinThread(liveThread(thread)),

@@ -741,6 +741,32 @@ describe("buildThreadListRowItems", () => {
     now: NOW,
   });
 
+  it("keeps reorder actions when displaying bot tasks as compact rows", () => {
+    const items = buildThreadListRowItems({
+      items: layout.items,
+      pendingTasks: [],
+      compactBotTasks: true,
+      activeReorderEnvironmentIds: new Set([environmentId]),
+      moveAvailability: new Map([
+        [`${environmentId}:active`, { canMoveUp: false, canMoveDown: true }],
+      ]),
+      settledCount: layout.settledCount,
+      settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
+    });
+
+    expect(items).toMatchObject([
+      {
+        type: "list-thread",
+        item: { variant: "folder" },
+        reorderSupported: true,
+        canMoveUp: false,
+        canMoveDown: true,
+      },
+      { type: "list-settled-shelf" },
+      { type: "list-thread", item: { variant: "slim" } },
+    ]);
+  });
+
   it("leads the list with unsent drafts and queued tasks, preserving section dividers", () => {
     const items = buildThreadListRowItems({
       items: layout.items,

@@ -19,6 +19,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
+import type { ThreadListSpace } from "../../state/botWorkspace";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   buildThreadListItems,
@@ -165,6 +166,7 @@ function observeInbox(
  * its own memo boundary to preserve the list's identity during unrelated navigation renders.
  */
 export function useThreadList(input: {
+  readonly space?: ThreadListSpace;
   readonly threads: LayoutInput["threads"];
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
   readonly environmentId: EnvironmentId | null;
@@ -194,6 +196,7 @@ export function useThreadList(input: {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
   const { threads, workingShelfEnabled, projectFolders = null } = input;
+  const compactBotTasks = input.space === "bots" && input.searchQuery.trim().length === 0;
   const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
   const layoutTime = useMemo(
     () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
@@ -278,8 +281,9 @@ export function useThreadList(input: {
             ? [...input.settlementEnvironmentIds]
             : [input.environmentId],
         projectRefs: input.projectRefs,
+        ...(input.space === undefined ? {} : { space: input.space }),
       }),
-    [input.environmentId, input.projectRefs, input.settlementEnvironmentIds],
+    [input.environmentId, input.projectRefs, input.settlementEnvironmentIds, input.space],
   );
   const olderSettledShelf = useOlderSettledShelf({
     scopes,
@@ -407,6 +411,7 @@ export function useThreadList(input: {
       activeReorderEnvironmentIds: visibleReorderEnvironmentIds.activeReorderEnvironmentIds,
       workingShelfEnabled: activeReorderDisabled,
       queuedThreadKeys: input.queuedThreadKeys,
+      compactBotTasks,
       moveAvailability,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
       groupHeadings: layout.groupHeadings,
@@ -423,11 +428,25 @@ export function useThreadList(input: {
     visibleReorderMask,
     activeReorderDisabled,
     input.queuedThreadKeys,
+    compactBotTasks,
     moveAvailability,
     input.shelfPreferencesLoaded,
     messages,
   ]);
-  return { layout, items, contentOnlyThreadKeys, olderSettledShelf, olderSettledFailed };
+  const botTaskCount = compactBotTasks
+    ? (layout.workingShelfHeaderIndex ??
+        layout.snoozedShelfHeaderIndex ??
+        layout.settledShelfHeaderIndex ??
+        layout.items.length) + layout.workingCount
+    : 0;
+  return {
+    layout,
+    items,
+    contentOnlyThreadKeys,
+    olderSettledShelf,
+    olderSettledFailed,
+    botTaskCount,
+  };
 }
 
 const EMPTY_PROJECT_SCOPES: ReadonlyMap<string, HomeProjectScope> = new Map();

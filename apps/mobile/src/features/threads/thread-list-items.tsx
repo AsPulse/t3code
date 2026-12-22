@@ -1,4 +1,5 @@
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
+import type { resolveBotMove } from "@t3tools/client-runtime/state/bot-workspace";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ThreadRowProviderInstance } from "./thread-provider-instance";
@@ -1298,6 +1299,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly groupActive?: boolean;
   readonly thread: EnvironmentThreadShell;
   readonly variant: ThreadListVariant;
+  readonly indentFolder?: boolean;
   readonly hasQueuedMessages?: boolean;
   readonly snoozed?: boolean;
   readonly pinned?: boolean;
@@ -1329,7 +1331,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     pr: ThreadPrPresentation,
   ) => void;
   readonly onDeleteThread: (thread: EnvironmentThreadShell) => void;
-  readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
+  readonly onNewThreadOnBranch?: ((thread: EnvironmentThreadShell) => void) | undefined;
+  readonly botMove?: ReturnType<typeof resolveBotMove>;
+  readonly onSetBotTask?: (thread: EnvironmentThreadShell, tagged: boolean) => void;
   readonly onRenameThread: (thread: EnvironmentThreadShell) => void;
   readonly onRegenerateThreadTitle: (thread: EnvironmentThreadShell) => void;
   readonly onSettleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -1384,6 +1388,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     onRenameThread,
     onRegenerateThreadTitle,
     onNewThreadOnBranch,
+    onSetBotTask,
     onSettleThread,
     onSnoozeThread,
     onUnsnoozeThread,
@@ -1754,6 +1759,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     ],
     [canMarkUnread, gt, m, props.titleRegenerationSupported, isRegeneratingTitle],
   );
+  const botMove = props.canOperateThread ? props.botMove : null;
   const menuActions = useMemo<MenuAction[]>(() => {
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
       ...action,
@@ -1780,6 +1786,15 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     const groupsUnderMore = Platform.OS === "ios";
     const organizeBase: MenuAction[] = [
       ...(groupsUnderMore ? [] : groupMenuItems),
+      ...(botMove
+        ? [
+            {
+              id: botMove,
+              title: botMove === "move-to-bots" ? gt`Move to Bots` : gt`Move to Works`,
+              image: botMove === "move-to-bots" ? "cpu" : "text.bubble",
+            },
+          ]
+        : []),
       ...(canMoveWorkspace
         ? [
             {
@@ -1800,7 +1815,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             } satisfies MenuAction,
           ]
         : []),
-      ...(thread.branch
+      ...(thread.branch && onNewThreadOnBranch
         ? [
             {
               id: "new-thread-on-branch",
@@ -1909,6 +1924,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     canTurnIntoProject,
     groupMenuItems,
     onStartMultiSelect,
+    onNewThreadOnBranch,
+    botMove,
     thread.runtime,
     canUnsettle,
     pinMenuItems,
@@ -1928,7 +1945,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         onStartMultiSelect?.(thread);
         return;
       }
-      if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
+      if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch?.(thread);
+      if (botMove && nativeEvent.event === botMove)
+        onSetBotTask?.(thread, botMove === "move-to-bots");
       if (nativeEvent.event === "group:new") addThreadToNewGroup(thread, m);
       if (nativeEvent.event === "group:remove") removeThreadFromGroup(thread, m);
       if (nativeEvent.event.startsWith("group:join:")) {
@@ -2015,6 +2034,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       gt,
       m,
       onNewThreadOnBranch,
+      onSetBotTask,
+      botMove,
       onStartMultiSelect,
       thread,
       navigation,
@@ -2512,9 +2533,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             inFolder
               ? cn(
                   "min-h-[38px] py-1.5",
-                  sidebarPane
-                    ? THREAD_LIST_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME
-                    : THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME,
+                  props.indentFolder === false
+                    ? "px-3"
+                    : sidebarPane
+                      ? THREAD_LIST_SIDEBAR_FOLDER_ROW_CONTENT_CLASS_NAME
+                      : THREAD_LIST_FOLDER_ROW_CONTENT_CLASS_NAME,
                 )
               : cn("min-h-[44px] py-2", THREAD_LIST_ROW_CONTENT_CLASS_NAME, sidebarPane && "px-3"),
           )}
