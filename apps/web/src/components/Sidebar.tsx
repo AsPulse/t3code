@@ -1,3 +1,17 @@
+import { BOT_TASK_TAG } from "@t3tools/contracts/botWorkspace";
+import {
+  classifyThread,
+  partitionThreads,
+  resolveBotMove,
+} from "@t3tools/client-runtime/state/bot-workspace";
+import { SidebarBotBar, SidebarSecondaryBots } from "./sidebar/SidebarBotBar";
+import {
+  unfolderedBotFilteredThreads,
+  openBotWorkspaceSettings,
+  setSidebarBotMode,
+  useBotWorkspaceIndex,
+  useSidebarBotMode,
+} from "./sidebar/sidebarBots";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
@@ -133,6 +147,7 @@ import {
   getSidebarProjectSettingsKey,
   type SidebarProjectSnapshot,
 } from "../sidebarProjectGrouping";
+import { workSidebarProjectGroups } from "../state/botWorkspace";
 import { resolveProjectExpanded, useUiStateStore } from "../uiStateStore";
 import {
   getThreadKeysToDeselectAfterDelete,
@@ -535,6 +550,7 @@ function routeThreadOnly(
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
+  readonly olderSettledSpace: "work" | "bots" | undefined;
   readonly serverConfigs: ReadonlySet<EnvironmentId>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
@@ -620,6 +636,7 @@ function useSidebarThreads(input: {
     scopes: resolveOlderSettledScopes({
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
+      space: input.olderSettledSpace,
     }),
     expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
@@ -675,11 +692,15 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
+  const unfolderedActiveThreads =
+    input.olderSettledSpace !== undefined && folderGroups !== null
+      ? unfolderedBotFilteredThreads(activeThreads, folderGroups)
+      : EMPTY_THREADS;
   const orderedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
+      : [...projectFolders.flatMap((folder) => folder.threads), ...unfolderedActiveThreads]),
     ...visibleWorkingThreads,
     ...visibleSnoozedThreads,
     ...renderedSettledThreads,
@@ -725,6 +746,7 @@ function useSidebarThreads(input: {
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
     projectFolders,
+    unfolderedActiveThreadKeys: new Set(unfolderedActiveThreads.map(threadShellKey)),
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
       setProjectExpanded(keys, !resolveProjectExpanded(projectExpandedById, keys));
@@ -1224,23 +1246,41 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // A scope whose project is gone reads as all projects once every snapshot has
   // loaded. The stored keys are left alone, so the scope returns with its project.
   // An archived project's scope reads as all projects, matching the menu.
-  const scopeGroups = pickableProjectGroups(projectGroups);
+  const botIndex = useBotWorkspaceIndex(excludedEnvironmentIds);
+  const hasBotWorkspace = botIndex.workspaces.length > 0;
+  const mode = useSidebarBotMode((state) => state.mode);
+  const botsMode = hasBotWorkspace && mode === "bots";
+  const workProjectGroups = workSidebarProjectGroups(projectGroups, botIndex);
+  const openProjectCount = projectGroups.filter((group) => !group.archived).length;
+  const scopeGroups = pickableProjectGroups(workProjectGroups);
   const resolveProjectScope = (keys: readonly string[]) =>
     resolveSidebarProjectScope({
-      groups: projectGroups,
+      groups: workProjectGroups,
       keys,
       settings: projectGroupingSettings,
       canClearMissingScope: allProjectSnapshotsReady && allProjectConfigsReady,
     });
-  const chosenProjectScope = resolveProjectScope(persistedProjectScopeKeys);
+  const chosenProjectScope = resolveProjectScope(botsMode ? [] : persistedProjectScopeKeys);
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
   const allThreads = useQuietThreadShells(isSearchingThreads);
-  const threads =
+  const environmentThreads =
     excludedEnvironmentIds.size === 0
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
+  const botPartition = partitionThreads(botIndex, environmentThreads);
+  const threads = botsMode ? botPartition.botTasks : botPartition.work;
+  const setThreadTag = useOrchestrationCommand(threadEnvironment.setTag);
+  const changeBotMode = useStableCallback((next: "work" | "bots") => {
+    setSidebarBotMode(next);
+    scrollSidebarToTop(sidebarContentRef.current);
+  });
+  const addBot = useStableCallback((workspace: (typeof botIndex.workspaces)[number]) =>
+    openBotWorkspaceSettings(router, projectGroups, workspace, () => {
+      if (isMobile) setOpenMobile(false);
+    }),
+  );
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
@@ -1500,6 +1540,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workingShelfExpanded,
     toggleWorkingShelf,
     projectFolders,
+    unfolderedActiveThreadKeys,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
     renderedSettledThreads,
@@ -1522,12 +1563,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    olderSettledSpace: hasBotWorkspace ? mode : undefined,
+    folderGroups:
+      boringSidebarEnabled && !botsMode
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...workProjectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -1682,12 +1725,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
-  const { draftIds, routeDraftComposer } = useSidebarDrafts(
+  const { draftIds: workDraftIds, routeDraftComposer } = useSidebarDrafts(
     scopedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
+    hasBotWorkspace ? botIndex.projects : undefined,
   );
+  const draftIds = botsMode ? EMPTY_DRAFT_IDS : workDraftIds;
   // Draft rows sit above the threads, so jumps and traversal reach them first.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
@@ -1720,6 +1765,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ...(state ? { state } : {}),
     });
   };
+  const openBot = useStableCallback(navigateToThread);
 
   const navigateToDraft = (draftId: DraftId, state?: HistoryState) => {
     clearSelection();
@@ -2506,15 +2552,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showEmptyState = useComposerDraftStore(
     (store) =>
       canShowEmptyState &&
-      !Object.entries(store.draftThreadsByThreadKey).some(
-        ([draftKey, session]) =>
-          session.promotedTo == null &&
-          !excludedEnvironmentIds.has(session.environmentId) &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
-          (draftTerminalLabel(session, draftTerminalLabels) !== null ||
-            composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
-      ),
+      (botsMode ||
+        !Object.entries(store.draftThreadsByThreadKey).some(
+          ([draftKey, session]) =>
+            session.promotedTo == null &&
+            !excludedEnvironmentIds.has(session.environmentId) &&
+            !botIndex.projects.get(session.environmentId)?.has(session.projectId) &&
+            (scopedProjectKeys === null ||
+              scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+            (draftTerminalLabel(session, draftTerminalLabels) !== null ||
+              composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
+        )),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
@@ -3437,6 +3485,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ? { grouped: !!thread.group }
                   : {}),
                 branch: thread.branch ?? null,
+                botMove:
+                  hasBotWorkspace && configLoaded
+                    ? resolveBotMove(botsMode, classifyThread(botIndex, thread))
+                    : null,
                 isPinned,
                 isSettled,
                 isSnoozed,
@@ -3481,6 +3533,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
         )
           return;
+        if (clicked.value === "move-to-work" || clicked.value === "move-to-bots") {
+          await setThreadTag({
+            environmentId: threadRef.environmentId,
+            input: {
+              threadId: threadRef.threadId,
+              tag: BOT_TASK_TAG,
+              tagged: clicked.value === "move-to-bots",
+            },
+          });
+          return;
+        }
         if (clicked.value?.startsWith("snooze:")) {
           const preset =
             clicked.value === "snooze:custom"
@@ -3741,7 +3804,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
   const canReuseCurrentProject = shouldCreateNewThreadInCurrentProject(
     hasEnvironmentFilter,
-    scopeGroups.length,
+    openProjectCount,
     projectGroups.length,
   );
   const handleNewThreadClick = (event?: ReactMouseEvent) => {
@@ -3784,6 +3847,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      {hasBotWorkspace ? (
+        <SidebarBotBar
+          index={botIndex}
+          mode={botsMode ? "bots" : "work"}
+          threads={allThreads}
+          botTasks={botPartition.botTasks}
+          onModeChange={changeBotMode}
+          onOpenBot={openBot}
+          onAddBot={addBot}
+        />
+      ) : null}
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -3813,6 +3887,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           >
             <SidebarThreadHeader
               hasProjects={projects.length > 0 || excludedIds.length > 0}
+              showProjectScope={!botsMode}
               projectScope={
                 <SidebarProjectScopeMenu
                   triggerRef={projectScopeTriggerRef}
@@ -3847,7 +3922,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchHighlight={searchHighlight}
               onClearSearch={clearThreadSearch}
             />
-            {scopedProjectGroups.length > 0 && !showEmptyState ? (
+            {!botsMode && scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
                 <SharedTooltipTrigger
                   label={<T>Show all projects</T>}
@@ -3878,6 +3953,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
+        {botsMode ? <SidebarSecondaryBots index={botIndex} onOpenBot={openBot} /> : null}
         <SidebarGroup className="flex-1" role="presentation">
           {showRecentSearches ? (
             <>
@@ -4188,23 +4264,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     };
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
-                    const items: ReactNode[] = [
-                      <SidebarDraftBlock
-                        key="draft-sessions"
-                        draftIds={draftIds}
-                        routeDraftComposer={routeDraftComposer}
-                        terminalLabels={draftTerminalLabels}
-                        jumpLabelByDraftId={draftJumpLabelById}
-                        projectByKey={projectByKey}
-                        projectIconFallbacksByKey={projectIconFallbacksByKey}
-                        projectDisplayNameByKey={projectDisplayNameByKey}
-                        routeDraftId={routeDraftIdForRows}
-                        layout={rowLayout}
-                        onNavigateToDraft={navigateToDraft}
-                        onDraftContextMenu={handleDraftContextMenu}
-                        onFileDropDraft={handleFileDrop}
-                      />,
-                    ];
+                    const items: ReactNode[] = botsMode
+                      ? []
+                      : [
+                          <SidebarDraftBlock
+                            key="draft-sessions"
+                            draftIds={draftIds}
+                            routeDraftComposer={routeDraftComposer}
+                            terminalLabels={draftTerminalLabels}
+                            jumpLabelByDraftId={draftJumpLabelById}
+                            projectByKey={projectByKey}
+                            projectIconFallbacksByKey={projectIconFallbacksByKey}
+                            projectDisplayNameByKey={projectDisplayNameByKey}
+                            routeDraftId={routeDraftIdForRows}
+                            layout={rowLayout}
+                            onNavigateToDraft={navigateToDraft}
+                            onDraftContextMenu={handleDraftContextMenu}
+                            onFileDropDraft={handleFileDrop}
+                          />,
+                        ];
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
@@ -4292,7 +4370,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                       if (item.kind === "thread") {
                         // Folders draw active rows in their own place below.
-                        if (projectFolders !== null && item.section === "active") continue;
+                        if (
+                          projectFolders !== null &&
+                          item.section === "active" &&
+                          !unfolderedActiveThreadKeys.has(item.key)
+                        )
+                          continue;
                         if (!item.hidden)
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;

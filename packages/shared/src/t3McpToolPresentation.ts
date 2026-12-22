@@ -44,6 +44,8 @@ export type T3McpToolSummaryAction =
   | "worktree-handoff"
   | "worktree-list"
   | "worktree-status"
+  | "bot-list"
+  | "bot-update"
   | "project-list"
   | "project-read"
   | "project-create"
@@ -468,6 +470,10 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Import", "Importing", "Imported", "a thread from another environment"],
     "thread-create",
   ),
+  t3_bot_list: tool(["List", "Listing", "Listed", "bots"], "bot-list"),
+  t3_bot_workspace_set: tool(["Set", "Setting", "Set", "the Bot Workspace"], "bot-update"),
+  t3_bot_upsert: tool(["Save", "Saving", "Saved", "a bot"], "bot-update"),
+  t3_bot_delete: tool(["Remove", "Removing", "Removed", "a bot"], "bot-update"),
   t3_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   t3_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
   t3_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),

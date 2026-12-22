@@ -1,3 +1,4 @@
+import { BOT_TASK_TAG } from "@t3tools/contracts/botWorkspace";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { WebSocket } from "@effect/platform-node/NodeWS";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Bind an isolated WebSocket negotiation fixture.
@@ -54,6 +55,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
+  OrchestrationV2OlderSettledThreadsPage,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
@@ -140,6 +142,7 @@ import * as RpcInstrumentation from "./observability/RpcInstrumentation.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import * as BotRegistry from "./bot/BotRegistryService.ts";
 import * as ServerSettings from "./serverSettings.ts";
 
 import { CodexProviderCapabilities } from "./orchestration-v2/Adapters/CodexAdapterSupport.ts";
@@ -422,6 +425,7 @@ const makeServerConfigRpcLayer = (id: string, scopes: ReadonlyArray<AuthEnvironm
 
 const makeLayerConfigSources = () => {
   const base = ServerEnvironment.layerIdentity.pipe(
+    Layer.provideMerge(BotRegistry.layer),
     Layer.provideMerge(makeMcpTestBaseLayer({ prefix: "t3-ws-config-" })),
   );
   const platform = Layer.mergeAll(
@@ -3737,12 +3741,17 @@ const seedOmittableShellThread = Effect.fn("test.seedOmittableShellThread")(func
   readonly worktreePath?: string | null;
   readonly archived?: boolean;
   readonly deleted?: boolean;
+  readonly settled?: boolean;
+  readonly tags?: ReadonlyArray<string>;
 }) {
   const sink = yield* EventSink.EventSinkV2;
   const now = DateTime.makeUnsafe("2026-10-23T00:00:00.000Z");
   const parentThreadId = input.parentThreadId ?? null;
   const baseThread = makeThread(input.id, now, {
     projectId: input.projectId,
+    settledOverride: input.settled ? "settled" : null,
+    settledAt: input.settled ? now : null,
+    ...(input.tags === undefined ? {} : { tags: input.tags }),
     providerInstanceId: input.instanceId,
     modelSelection: { instanceId: input.instanceId, model: "gpt-5.4" },
     worktreePath: input.worktreePath ?? null,
@@ -3818,7 +3827,9 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
   const write = yield* Deferred.await(receive);
   let nextRequestId = 1;
   return Effect.fn("test.callOmittableShellWire")(function* (
-    tag: typeof ORCHESTRATION_V2_WS_METHODS.getThreadFamily,
+    tag:
+      | typeof ORCHESTRATION_V2_WS_METHODS.getThreadFamily
+      | typeof ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads,
     payload: unknown,
   ) {
     const id = String(nextRequestId++);
@@ -3833,6 +3844,54 @@ const makeOmittableShellWireCaller = Effect.fn("test.makeOmittableShellWireCalle
     return response.exit.value;
   });
 });
+
+it.effect("getOlderSettledThreads filters a compact page by space and returns both counts", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:older-compact");
+    const instanceId = ProviderInstanceId.make("codex-older-instance");
+    const botIds = [ThreadId.make("thread:b-bot"), ThreadId.make("thread:c-bot")];
+    yield* seedOmittableShellThread({
+      id: ThreadId.make("thread:a-work"),
+      projectId,
+      instanceId,
+      settled: true,
+    });
+    for (const id of botIds) {
+      yield* seedOmittableShellThread({
+        id,
+        projectId,
+        instanceId,
+        settled: true,
+        tags: [BOT_TASK_TAG],
+      });
+    }
+
+    const call = yield* makeOmittableShellWireCaller();
+    const decode = Schema.decodeUnknownEffect(
+      Schema.toCodecJson(OrchestrationV2OlderSettledThreadsPage),
+    );
+    const args = {
+      before: { settledAt: "2026-10-24T00:00:00.000Z" },
+      space: "bots",
+      compactShell: true,
+      compactIds: true,
+    };
+    const pageWire = yield* call(ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads, {
+      ...args,
+      limit: 2,
+    });
+    assert.include(pageWire, { compactShell: true });
+    assert.property(pageWire, "ids");
+    assert.deepEqual(
+      (yield* decode(pageWire)).threads.map(({ id }) => id),
+      botIds,
+    );
+    const counts = yield* decode(
+      yield* call(ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads, { ...args, limit: 0 }),
+    );
+    assert.deepEqual(counts.counts, [{ projectId, count: 3, spaces: { work: 1, bots: 2 } }]);
+  }).pipe(Effect.provide(Layer.fresh(ReplayTestLayer)), Effect.scoped),
+);
 
 it.effect(
   "getThreadFamily with compactShell and compactIds encodes active family threads compactly and excludes archived ones",
