@@ -1,8 +1,8 @@
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { projectIconSvg } from "@t3tools/client-runtime/thread-group-editor";
 import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts";
 import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
 import { projectMonogram } from "@t3tools/shared/projectMonogram";
-import type { AppSymbolName } from "../components/ui/AppSymbol";
 
 export type ProjectIconGlyph =
   | { readonly kind: "emoji"; readonly emoji: string }
@@ -48,19 +48,16 @@ export function resolveProjectIconGlyph(
   }
 }
 
-const SYMBOL_BY_LUCIDE_NAME: Partial<Record<string, AppSymbolName>> = {
-  "message-square-dashed": "text.bubble",
-};
-
-export function resolveProjectIconSymbol(
-  projectIcon: ProjectIconOverride | null | undefined,
-): { readonly name: AppSymbolName; readonly color: ProjectIconColor } | null {
+export function resolveProjectIconSymbol(projectIcon: ProjectIconOverride | null | undefined) {
   if (projectIcon?.kind !== "lucide") return null;
-  const name = SYMBOL_BY_LUCIDE_NAME[projectIcon.name];
-  return name ? { name, color: projectIcon.color } : null;
+  const lucideSvg = projectIconSvg(projectIcon);
+  return lucideSvg ? { name: { lucideSvg }, color: projectIcon.color } : null;
 }
 
-export type ProjectChipIcon = { readonly kind: "favicon"; readonly uri: string } | ProjectIconGlyph;
+export type ProjectChipIcon =
+  | { readonly kind: "favicon"; readonly uri: string }
+  | { readonly kind: "lucide"; readonly xml: string }
+  | ProjectIconGlyph;
 
 interface ProjectChipIconSource {
   readonly title: string;
@@ -76,6 +73,8 @@ export function resolveProjectChipIcon<Project extends ProjectChipIconSource>(
 ): ProjectChipIcon | null {
   if (isScratchProject(project, scratchWorkspaceRoot)) return null;
   for (const source of [project, ...fallbacks]) {
+    const symbol = resolveProjectIconSymbol(source.projectIcon);
+    if (symbol) return { kind: "lucide", xml: symbol.name.lucideSvg };
     const glyph = resolveProjectIconGlyph(source.projectIcon, project.title);
     if (glyph) return glyph;
     const url = faviconUrl(source);

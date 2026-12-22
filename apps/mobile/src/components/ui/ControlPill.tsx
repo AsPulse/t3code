@@ -1,14 +1,14 @@
-import { type ComponentProps, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { cn } from "../../lib/cn";
-import { SymbolView } from "./AppSymbol";
+import { SymbolView, type AppSymbolName } from "./AppSymbol";
 import { AppText as Text } from "./AppText";
 import { IconButton } from "./IconButton";
 import { Button } from "./Button";
 import { useAndroidControlSizing } from "./useAndroidControlSizing";
 
 export function ControlPill(props: {
-  readonly icon?: ComponentProps<typeof SymbolView>["name"];
+  readonly icon?: AppSymbolName;
   readonly iconNode?: ReactNode;
   readonly label?: string;
   readonly accessibilityLabel?: string;
