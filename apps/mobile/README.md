@@ -95,6 +95,9 @@ After changing a native dependency patch, rerun CocoaPods before rebuilding an e
 project. pnpm gives each patch hash a new package path; Pods can otherwise keep compiling the
 previous directory.
 
+For Android builds, set `T3CODE_ANDROID_PACKAGE` to use an application ID you control.
+The selected app variant still sets the name, URL scheme, and iOS bundle identifier.
+
 If your Xcode account only has a Personal Team, use a bundle identifier you control and opt into the
 reduced-capability local build. Personal Team builds omit the widget and share extensions, push
 entitlement, and native Sign in with Apple entitlement; builds without this opt-in are unchanged.
