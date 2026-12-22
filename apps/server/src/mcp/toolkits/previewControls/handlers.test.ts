@@ -82,11 +82,32 @@ it.effect("list and close require the preview capability before closing a tab", 
     }
     expect((yield* manager.list({ threadId })).sessions).toEqual([tab]);
 
-    expect(yield* call("t3_preview_list", {}, ["preview"])).toMatchObject({
+    const extension = yield* manager.open({ threadId, runtime: "server" });
+    yield* manager.reportStatus({
+      threadId,
+      tabId: extension.tabId,
+      serverControlled: true,
+      canGoBack: false,
+      canGoForward: false,
+      navStatus: {
+        _tag: "Success",
+        url: "chrome-extension://test/welcome.html",
+        title: "Extension welcome",
+      },
+    });
+    const nextTab = yield* manager.open({ threadId, url: "http://localhost:3001" });
+    expect(yield* call("t3_preview_list", { limit: 1 }, ["preview"])).toMatchObject({
       sessions: [tab],
+      nextCursor: 1,
+    });
+    expect(yield* call("t3_preview_list", { cursor: 1, limit: 1 }, ["preview"])).toMatchObject({
+      sessions: [nextTab],
       nextCursor: null,
     });
     expect(yield* call("t3_preview_close", { tabId: tab.tabId }, ["preview"])).toEqual({});
-    expect((yield* manager.list({ threadId })).sessions).toEqual([]);
+    expect((yield* manager.list({ threadId })).sessions.map(({ tabId }) => tabId)).toEqual([
+      extension.tabId,
+      nextTab.tabId,
+    ]);
   }),
 );

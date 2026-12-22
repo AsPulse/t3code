@@ -123,6 +123,7 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
           maxWidth: intParam(params, "maxWidth", 1280, MAX_FRAME_WIDTH),
           maxHeight: intParam(params, "maxHeight", 800, MAX_FRAME_HEIGHT),
           quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
+          ...(params.get("extensionPopup") === "1" ? { extensionPopup: true } : {}),
           ...(paused ? { paused: true } : {}),
         })
         .pipe(
@@ -240,6 +241,8 @@ const makeHandler = Effect.fnUntraced(function* (browser: ServerBrowser.ServerBr
             case "selectMenu":
             case "selectMenuClosed":
             case "popup":
+            case "extensions":
+            case "extensionPopup":
             case "pointer":
             case "probe": {
               const { _tag: type, ...data } = output;

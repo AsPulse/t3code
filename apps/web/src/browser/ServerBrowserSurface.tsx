@@ -6,6 +6,7 @@ import {
   type PreviewStreamClient,
   type PreviewStreamControl,
   type PreviewStreamDownload,
+  type PreviewStreamExtension,
   type PreviewStreamFileChooser,
   uploadPreviewStreamFiles,
   type PreviewStreamInput,
@@ -55,6 +56,8 @@ export interface ServerBrowserHandle {
   readonly reload: (options?: { readonly ignoreCache?: boolean }) => void;
   readonly stopLoading: () => void;
   readonly viewport: (setting: PreviewViewportSetting) => void;
+  readonly extensionAction: (id: string) => void;
+  readonly closeExtensionPopup: () => void;
   readonly canvas: () => HTMLCanvasElement | null;
 }
 
@@ -205,6 +208,9 @@ export function ServerBrowserSurface(props: {
   readonly onViewport?: (viewport: PreviewStreamViewport) => void;
   readonly onControl?: (control: PreviewStreamControl | null) => void;
   readonly onPopup?: (tabId: string) => void;
+  readonly extensionPopup?: boolean;
+  readonly onExtensions?: (extensions: readonly PreviewStreamExtension[]) => void;
+  readonly onExtensionPopup?: (open: boolean) => void;
   readonly className?: string;
   readonly pdfUrl?: string | null;
   readonly ref?: Ref<ServerBrowserHandle>;
@@ -221,6 +227,9 @@ export function ServerBrowserSurface(props: {
     onViewport,
     onControl,
     onPopup,
+    extensionPopup = false,
+    onExtensions,
+    onExtensionPopup,
     className,
     pdfUrl = null,
     ref,
@@ -316,6 +325,10 @@ export function ServerBrowserSurface(props: {
   // Bumping the generation reconnects with it when the stream cannot take it in place.
   const capRef = useRef<{ width: number; height: number } | null>(null);
   const [capGeneration, setCapGeneration] = useState(0);
+  const extensionsChanged = useEffectEvent((extensions: readonly PreviewStreamExtension[]) =>
+    onExtensions?.(extensions),
+  );
+  const extensionPopupChanged = useEffectEvent((open: boolean) => onExtensionPopup?.(open));
 
   // Keep clearInput stable: a new identity reconnects the stream.
   const send = (input: PreviewStreamInput) => {
@@ -453,6 +466,8 @@ export function ServerBrowserSurface(props: {
         send({ type: "reload", ...(options?.ignoreCache ? { ignoreCache: true } : {}) }),
       stopLoading: () => send({ type: "stopLoading" }),
       viewport: (setting) => send({ type: "viewport", setting }),
+      extensionAction: (extensionId) => send({ type: "extensionAction", extensionId }),
+      closeExtensionPopup: () => send({ type: "closeExtensionPopup" }),
       canvas: () => (!pdfUrl && hasFrameRef.current ? canvasRef.current : null),
     }),
     [pdfUrl, send],
@@ -543,6 +558,7 @@ export function ServerBrowserSurface(props: {
         maxWidth: cap.width,
         maxHeight: cap.height,
         paused: getDocumentHidden(),
+        extensionPopup,
       },
       {
         onFrame: (jpeg) => {
@@ -568,6 +584,8 @@ export function ServerBrowserSurface(props: {
         onClipboard: (text) => void copyPageText(text),
         onDownload: (download) => downloadReady(download),
         onPopup: popupOpened,
+        onExtensions: extensionsChanged,
+        onExtensionPopup: extensionPopupChanged,
         onFileChooser: setFileChooser,
         onSelectMenu: setSelectMenu,
         onViewport: (viewport) => {
@@ -616,6 +634,8 @@ export function ServerBrowserSurface(props: {
           }
           syncNoFrameTimer(true);
           setFileChooser(null);
+          extensionsChanged([]);
+          extensionPopupChanged(false);
           controlRef.current = null;
           setControl(null);
           controlChanged(null);
@@ -644,6 +664,8 @@ export function ServerBrowserSurface(props: {
       syncNoFrameTimer(true);
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       client.stop();
+      extensionsChanged([]);
+      extensionPopupChanged(false);
       if (clientRef.current === client) clientRef.current = null;
       controlRef.current = null;
       setControl(null);
@@ -656,6 +678,7 @@ export function ServerBrowserSurface(props: {
     capGeneration,
     clearInput,
     environmentId,
+    extensionPopup,
     followSize,
     hostSetup,
     tabId,
@@ -969,6 +992,7 @@ export function ServerBrowserSurface(props: {
         className={cn(
           "visible relative z-20 flex shrink-0 items-center justify-between gap-2 border-border bg-background px-2 py-1",
           controlPosition === "bottom" ? "order-last border-t" : "border-b",
+          extensionPopup && "hidden",
         )}
       >
         <span role="status" className="text-xs text-muted-foreground">
