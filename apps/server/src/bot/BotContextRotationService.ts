@@ -23,7 +23,12 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { idleRotationRun, readRotationHandoff } from "./BotContextRotation.ts";
+import {
+  hasIdleRotationTurns,
+  idleRotationDeadline,
+  idleRotationRun,
+  readRotationHandoff,
+} from "./BotContextRotation.ts";
 
 export class BotContextRotationService extends Context.Service<
   BotContextRotationService,
@@ -34,9 +39,6 @@ export class BotContextRotationService extends Context.Service<
     readonly start: () => Effect.Effect<void, never, Scope.Scope>;
   }
 >()("t3/bot/BotContextRotationService") {}
-
-// Flush before the two-minute idle compaction window opens.
-const CACHE_LEAD_MS = 3 * 60_000;
 
 const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -71,7 +73,9 @@ const make = Effect.gen(function* () {
         const config = botForThread(yield* settings.getSettings, threadId)?.contextRotation;
         if (
           !config?.enabled ||
-          (config.tokenThreshold === undefined && !config.rotateBeforeCacheExpires)
+          (config.tokenThreshold === undefined &&
+            !config.rotateBeforeCacheExpires &&
+            config.idleMinutes === undefined)
         )
           return;
         const thread = yield* projections.getThread(threadId);
@@ -142,12 +146,20 @@ const make = Effect.gen(function* () {
           usedTokens === undefined ||
           usedTokens < config.tokenThreshold
         ) {
-          if (!config.rotateBeforeCacheExpires || cacheExpiresAt === undefined) return;
-          const remaining =
-            Date.parse(cacheExpiresAt) - DateTime.toEpochMillis(yield* DateTime.now);
-          if (remaining <= 0) return;
-          if (remaining > CACHE_LEAD_MS) {
-            yield* Effect.sleep(remaining - CACHE_LEAD_MS);
+          const now = DateTime.toEpochMillis(yield* DateTime.now);
+          const deadline = idleRotationDeadline({
+            config,
+            completedAt: run.completedAt === null ? null : DateTime.toEpochMillis(run.completedAt),
+            cacheExpiresAt: cacheExpiresAt === undefined ? undefined : Date.parse(cacheExpiresAt),
+            now,
+          });
+          if (deadline === null) return;
+          if (!(yield* hasIdleRotationTurns(projections, threadId, config.minIdleTurns ?? 1))) {
+            return;
+          }
+          const remaining = deadline - now;
+          if (remaining > 0) {
+            yield* Effect.sleep(remaining);
             continue;
           }
         }
@@ -226,6 +238,36 @@ const make = Effect.gen(function* () {
         event.type === "run.updated" && event.payload.status === "completed"
           ? FiberMap.run(timers, event.threadId, rotateWhenDue(event.threadId, event.payload.id))
           : Effect.void,
+      ),
+    );
+    yield* forkParked(
+      Effect.gen(function* () {
+        const current = yield* settings.getSettings;
+        for (const { botWorkspace } of Object.values(current.projectSettingsOverrides)) {
+          if (!botWorkspace?.enabled) continue;
+          for (const { threadId, contextRotation } of botWorkspace.bots) {
+            if (!contextRotation?.enabled) continue;
+            yield* Effect.gen(function* () {
+              const thread = yield* projections.getThreadShell(threadId);
+              if (thread?.latestRunId != null) {
+                yield* FiberMap.run(timers, threadId, rotateWhenDue(threadId, thread.latestRunId), {
+                  onlyIfMissing: true,
+                });
+              }
+            }).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Bot context rotation timer restore skipped", {
+                  threadId,
+                  cause,
+                }),
+              ),
+            );
+          }
+        }
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Bot context rotation timers could not be restored", { cause }),
+        ),
       ),
     );
   });

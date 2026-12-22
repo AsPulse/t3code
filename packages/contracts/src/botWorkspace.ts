@@ -21,6 +21,8 @@ export const BotContextRotation = Schema.Struct({
   bootstrapPrompt: RotationPrompt,
   tokenThreshold: Schema.optionalKey(PositiveInt),
   rotateBeforeCacheExpires: Schema.optionalKey(Schema.Boolean),
+  idleMinutes: Schema.optionalKey(PositiveInt),
+  minIdleTurns: Schema.optionalKey(PositiveInt),
 }).check(
   Schema.makeFilter(
     ({ enabled, flushPrompt }) =>

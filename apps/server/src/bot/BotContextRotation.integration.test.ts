@@ -355,13 +355,13 @@ const watchFlush = watch(
     event.type === "message.updated" && event.payload.maintenance === "bot_context_rotation",
 );
 
-it.effect("rotates after a token threshold and starts a queued restart in a fresh context", () =>
+it.effect("rotates at the token threshold before the idle turn minimum and hands off", () =>
   Effect.gen(function* () {
     const test = yield* fixture();
     yield* Effect.gen(function* () {
       const rotation = yield* Rotation.BotContextRotationService;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
-      yield* configure({ tokenThreshold: 100 });
+      yield* configure({ tokenThreshold: 100, minIdleTurns: 2 });
       yield* create(test.cwd);
       yield* rotation.start();
       yield* send("First turn");
@@ -426,13 +426,13 @@ it.effect("rotates on provider thread context usage when the turn reports no tok
   }),
 );
 
-it.effect("flushes three minutes before the idle cache expires", () =>
+it.effect("flushes three minutes before cache expiry when it is the earlier deadline", () =>
   Effect.gen(function* () {
     const test = yield* fixture();
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const rotation = yield* Rotation.BotContextRotationService;
-      yield* configure({ rotateBeforeCacheExpires: true });
+      yield* configure({ rotateBeforeCacheExpires: true, idleMinutes: 3 });
       yield* create(test.cwd);
       yield* rotation.start();
       yield* send("Use the cache");
@@ -449,6 +449,89 @@ it.effect("flushes three minutes before the idle cache expires", () =>
       yield* Fiber.join(flushDispatched);
       assert.equal((yield* test.takeStart()).message.text, flushPrompt);
     }).pipe(Effect.provide(test.layer()));
+  }),
+);
+
+it.effect("flushes at the idle deadline without usage or a cache expiry", () =>
+  Effect.gen(function* () {
+    const test = yield* fixture();
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const rotation = yield* Rotation.BotContextRotationService;
+      yield* configure({ idleMinutes: 1 });
+      yield* create(test.cwd);
+      yield* rotation.start();
+      yield* send("Start the idle timer");
+      const flushDispatched = yield* watchFlush;
+      yield* test.finish(yield* test.takeStart(), "Answer");
+      yield* TestClock.adjust("59 seconds");
+      assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 1);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(flushDispatched);
+      assert.equal((yield* test.takeStart()).message.text, flushPrompt);
+    }).pipe(Effect.provide(test.layer()));
+  }),
+);
+
+it.effect("counts only normal turns since the last completed flush toward minIdleTurns", () =>
+  Effect.gen(function* () {
+    const test = yield* fixture();
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const rotation = yield* Rotation.BotContextRotationService;
+      yield* configure({ idleMinutes: 1, minIdleTurns: 2 });
+      yield* create(test.cwd);
+      yield* rotation.start();
+      yield* send("Before the previous flush");
+      yield* test.finish(yield* test.takeStart(), "Old answer");
+      yield* send(flushPrompt, { maintenance: "bot_context_rotation" });
+      yield* test.finish(yield* test.takeStart(), summary);
+
+      yield* send("First normal turn");
+      yield* test.finish(yield* test.takeStart(), "First answer");
+      yield* send("Scheduled check", { scheduledTaskId: ScheduledTaskId.make("idle-check") });
+      yield* test.finish(yield* test.takeStart(), "Check complete");
+      yield* TestClock.adjust("61 seconds");
+      assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 4);
+
+      const flushDispatched = yield* watchFlush;
+      yield* send("Second normal turn");
+      yield* test.finish(yield* test.takeStart(), "Second answer");
+      yield* TestClock.adjust("1 minute");
+      yield* Fiber.join(flushDispatched);
+      assert.equal((yield* test.takeStart()).message.text, flushPrompt);
+    }).pipe(Effect.provide(test.layer()));
+  }),
+);
+
+it.effect("restores the remaining idle time after reopening SQLite", () =>
+  Effect.gen(function* () {
+    const test = yield* fixture();
+    const dbDir = yield* FileSystem.FileSystem.use((fs) =>
+      fs.makeTempDirectoryScoped({ prefix: "t3-bot-rotation-sqlite-" }),
+    ).pipe(Effect.provide(NodeServices.layer));
+    const databaseLayer = Sqlite.layerFromPath(`${dbDir}/rotation.sqlite`).pipe(
+      Layer.provide(NodeServices.layer),
+    );
+    yield* Effect.gen(function* () {
+      yield* create(test.cwd);
+      yield* send("Complete before startup");
+      yield* test.finish(yield* test.takeStart(), "Persisted answer");
+    }).pipe(Effect.provide(test.layer(databaseLayer)));
+
+    yield* TestClock.adjust("25 seconds");
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const rotation = yield* Rotation.BotContextRotationService;
+      yield* configure({ idleMinutes: 1 });
+      const flushDispatched = yield* watchFlush;
+      yield* rotation.start();
+      yield* TestClock.adjust("34 seconds");
+      assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).runs, 1);
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(flushDispatched);
+      assert.equal((yield* test.takeStart()).message.text, flushPrompt);
+    }).pipe(Effect.provide(test.layer(databaseLayer)));
   }),
 );
 
