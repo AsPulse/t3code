@@ -19,6 +19,8 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as AssetSigner from "../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as BotContextRotation from "../bot/BotContextRotationService.ts";
+import * as EffectOutbox from "../orchestration-v2/EffectOutbox.ts";
 import * as BotRegistry from "../bot/BotRegistryService.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
@@ -312,6 +314,8 @@ const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),
   Layer.provide(BotRegistry.layer),
+  Layer.provide(BotContextRotation.layer),
+  Layer.provide(EffectOutbox.layer),
   Layer.provide(layerPeersAndHandoff),
 );
 

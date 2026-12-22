@@ -669,6 +669,7 @@ type MessagesTimelineRowContent =
   | {
       kind: "turn-fold";
       agents?: TurnAgents | undefined;
+      maintenanceTime?: true;
       deferredWorkItemIds?: ReadonlyArray<string>;
       id: string;
       createdAt: string;
@@ -707,6 +708,7 @@ type MessagesTimelineRowContent =
       createdAt: string;
       message: ChatMessage;
       projectedItem?: OrchestrationV2ProjectedTurnItem;
+      suppressFreshSession?: boolean;
       showAssistantMeta: boolean;
       /** The footer moved to an assistant-meta row below this run's trailing rows. */
       assistantMetaBelow?: boolean;
@@ -857,6 +859,7 @@ function deriveTerminalAssistantMessageIds(timelineEntries: ReadonlyArray<Timeli
 }
 
 interface TurnFold {
+  maintenanceTime?: true;
   runId: RunId;
   anchorEntryId: string;
   createdAt: string;
@@ -1416,6 +1419,26 @@ function separateSubagentWakeRunIds(
   return new Set(unfoldedRunIds).add(latestRun.runId);
 }
 
+function foldEntryRunId(entry: TimelineEntry): RunId | null {
+  if (entry.kind === "message") return entry.message.runId;
+  if (entry.kind === "event") return entry.projectedItem.item.runId;
+  return timelineEntryRunId(entry);
+}
+
+function rotationPrompts(entries: ReadonlyArray<TimelineEntry>) {
+  const prompts = new Map<RunId, TimelineEntry>();
+  for (const entry of entries) {
+    if (
+      entry.kind === "message" &&
+      entry.message.runId !== null &&
+      entry.message.maintenance !== undefined
+    ) {
+      prompts.set(entry.message.runId, entry);
+    }
+  }
+  return prompts;
+}
+
 function deriveTurnFolds(input: {
   timelineEntries: ReadonlyArray<TimelineEntry>;
   turnGroups?: ReturnType<typeof groupTimelineEntriesByTurn>;
@@ -1425,8 +1448,13 @@ function deriveTurnFolds(input: {
   runlessWorkActive: boolean;
   liveSubagentEntryIds: ReadonlySet<string>;
   retainedAssistantReplyEntryIds: ReadonlySet<string>;
+  maintenancePrompts: ReadonlyMap<RunId, TimelineEntry>;
+  activeRunId: RunId | null;
+  failedRunIds: ReadonlySet<RunId>;
+  maintenanceOnly: boolean;
   resolve: MessageResolver;
 }): ReadonlyMap<string, TurnFold> {
+  if (input.maintenanceOnly && input.maintenancePrompts.size === 0) return new Map();
   const interruptedRunIds = new Set<RunId>();
   // Interrupt events stay out of turn groups, but a stopped turn ran until its stop landed.
   const stoppedAtByRunId = new Map<RunId, string>();
@@ -1447,6 +1475,44 @@ function deriveTurnFolds(input: {
       }
     }
   }
+  const foldsByAnchorEntryId = new Map<string, TurnFold>();
+  if (input.maintenancePrompts.size > 0) {
+    const entriesByRun = new Map<RunId, TimelineEntry[]>();
+    for (const entry of input.timelineEntries) {
+      const runId = foldEntryRunId(entry);
+      if (runId === null || !input.maintenancePrompts.has(runId)) continue;
+      const entries = entriesByRun.get(runId);
+      if (entries === undefined) entriesByRun.set(runId, [entry]);
+      else entries.push(entry);
+    }
+    for (const [runId, prompt] of input.maintenancePrompts) {
+      const entries = entriesByRun.get(runId) ?? [prompt];
+      const entryIds = new Set(entries.map((entry) => entry.id));
+      const latest = input.latestRun?.runId === runId ? input.latestRun : null;
+      const active = input.activeRunId === runId;
+      const failed =
+        input.failedRunIds.has(runId) ||
+        interruptedRunIds.has(runId) ||
+        latest?.status === "cancelled" ||
+        latest?.status === "interrupted";
+      const label = active
+        ? input.resolve(msg("Rotating context…"))
+        : failed
+          ? input.resolve(msg("Context rotation failed"))
+          : input.resolve(msg("Context rotated"));
+      foldsByAnchorEntryId.set(prompt.id, {
+        runId,
+        anchorEntryId: prompt.id,
+        ...(!active && !failed ? { maintenanceTime: true } : {}),
+        createdAt: latest?.completedAt ?? timelineEntryEnd(entries.at(-1) ?? prompt),
+        entryIds,
+        hiddenEntryIds: entryIds,
+        label,
+      });
+    }
+  }
+  if (input.maintenanceOnly) return foldsByAnchorEntryId;
+
   const { groupsByRunId, runlessKey } =
     input.turnGroups ??
     groupTimelineEntriesByTurn(
@@ -1454,10 +1520,9 @@ function deriveTurnFolds(input: {
       undefined,
       separateSubagentWakeRunIds(input.latestRun, input.unfoldedRunIds),
     );
-
-  const foldsByAnchorEntryId = new Map<string, TurnFold>();
   for (const [runId, group] of groupsByRunId) {
     if (
+      input.maintenancePrompts.has(runId) ||
       input.unfoldedRunIds.has(runId) ||
       // A stopped run stays itemized only until a newer run starts.
       (interruptedRunIds.has(runId) &&
@@ -1824,6 +1889,8 @@ function deriveInFlightSteerAnswerIds(entries: ReadonlyArray<TimelineEntry>): Re
 
 export function liveAnswerPreview(entries: ReadonlyArray<TimelineEntry>): string | null {
   const boundary = lastResponseBoundaryIndex(entries);
+  const prompt = entries[boundary];
+  if (prompt?.kind === "message" && prompt.message.maintenance !== undefined) return null;
   for (let index = entries.length - 1; index > boundary; index -= 1) {
     const entry = entries[index]!;
     const text =
@@ -1872,6 +1939,7 @@ function timelineRowEntries(
     | "runningRunId"
     | "pendingApprovalRequestIds"
   >,
+  maintenancePrompts: ReadonlyMap<RunId, TimelineEntry>,
 ) {
   const visibility = input.toolCallVisibility ?? "showAll";
   const entries = withoutSupersededBlankReplies(input.timelineEntries);
@@ -1887,6 +1955,8 @@ function timelineRowEntries(
     const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
     const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(entries);
     shown = entries.filter((entry, index) => {
+      const runId = foldEntryRunId(entry);
+      if (runId !== null && maintenancePrompts.has(runId)) return true;
       if (entry.kind !== "message") {
         return workShownAsFinalAnswerOnly(entry, input.pendingApprovalRequestIds);
       }
@@ -1905,6 +1975,7 @@ function timelineRowEntries(
     shown = entries.filter(
       (entry) =>
         entry.kind !== "work" ||
+        (entry.entry.runId != null && maintenancePrompts.has(entry.entry.runId)) ||
         !workEntryHiddenByToolCallVisibility(entry.entry, visibility) ||
         // Keep deferred-turn anchors so their fold stays reachable even when tool calls are hidden.
         entry.entry.projectedItem?.item.deferredWork?.deferredTurn === true,
@@ -1926,8 +1997,8 @@ function deriveTimelineTurnFolds(
   >,
   m: M,
 ) {
-  if (input.toolCallVisibility === "zen") return new Map<string, TurnFold>();
-  const timelineEntries = timelineRowEntries(input);
+  const maintenancePrompts = rotationPrompts(input.timelineEntries);
+  const timelineEntries = timelineRowEntries(input, maintenancePrompts);
   const unsettledRunId = deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null);
   const activeVisualResponseRunIds = deriveActiveVisualResponseRunIds({
     timelineEntries,
@@ -1948,6 +2019,10 @@ function deriveTimelineTurnFolds(
         separateSubagentWakeRunIds(input.latestRun ?? null, activeVisualResponseRunIds),
       ),
     ]),
+    maintenancePrompts,
+    activeRunId: unsettledRunId,
+    failedRunIds: failedTimelineRunIds(timelineEntries, input.latestRun ?? null),
+    maintenanceOnly: input.toolCallVisibility === "zen",
     resolve: m,
   });
 }
@@ -1995,7 +2070,8 @@ export function deriveMessagesTimelineRows(
       timelineEntries: input.timelineEntries.filter((entry) => !isPendingSteer(entry)),
     };
   }
-  const timelineEntries = timelineRowEntries(input);
+  const maintenancePrompts = rotationPrompts(input.timelineEntries);
+  const timelineEntries = timelineRowEntries(input, maintenancePrompts);
   const embeddedResultRunIds = new Set<RunId>();
   for (const entry of timelineEntries) {
     if ((entry.kind === "html-render" || entry.kind === "mcp-app") && entry.runId !== null) {
@@ -2048,23 +2124,24 @@ export function deriveMessagesTimelineRows(
     input.toolCallVisibility === "zen"
       ? null
       : groupTimelineEntriesByTurn(timelineEntries, undefined, separateWakeRunIds);
-  const foldsByAnchorEntryId =
-    turnGroups === null
-      ? new Map<string, TurnFold>()
-      : deriveTurnFolds({
-          timelineEntries: timelineEntries,
-          turnGroups,
-          terminalAssistantMessageIds,
-          latestRun: input.latestRun ?? null,
-          unfoldedRunIds: activeVisualResponseRunIds,
-          runlessWorkActive,
-          liveSubagentEntryIds,
-          retainedAssistantReplyEntryIds: new Set([
-            ...retainedAssistantReplyIds,
-            ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
-          ]),
-          resolve,
-        });
+  const foldsByAnchorEntryId = deriveTurnFolds({
+    timelineEntries,
+    ...(turnGroups === null ? {} : { turnGroups }),
+    terminalAssistantMessageIds,
+    latestRun: input.latestRun ?? null,
+    unfoldedRunIds: activeVisualResponseRunIds,
+    runlessWorkActive,
+    liveSubagentEntryIds,
+    retainedAssistantReplyEntryIds: new Set([
+      ...retainedAssistantReplyIds,
+      ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
+    ]),
+    maintenancePrompts,
+    activeRunId: unsettledRunId,
+    failedRunIds,
+    maintenanceOnly: input.toolCallVisibility === "zen",
+    resolve,
+  });
   const standaloneTrailingWorkEntryIds =
     turnGroups === null
       ? new Set<string>()
@@ -2074,6 +2151,18 @@ export function deriveMessagesTimelineRows(
           unfoldedRunIds: activeVisualResponseRunIds,
           runlessWorkActive,
         });
+  const afterMaintenance = new Set<string>();
+  let previousMainPromptWasMaintenance = false;
+  for (const entry of timelineEntries) {
+    if (
+      entry.kind !== "message" ||
+      !timelineEntryStartsResponse(entry) ||
+      entry.message.scheduledTaskId !== undefined
+    )
+      continue;
+    if (previousMainPromptWasMaintenance) afterMaintenance.add(entry.id);
+    previousMainPromptWasMaintenance = entry.message.maintenance !== undefined;
+  }
   const timelineEntryById = new Map<string, TimelineEntry>();
   if (foldsByAnchorEntryId.size > 0 || supersededFoldsByAnchorEntryId.size > 0) {
     for (const entry of timelineEntries) timelineEntryById.set(entry.id, entry);
@@ -2289,6 +2378,7 @@ export function deriveMessagesTimelineRows(
     if (
       entry.kind === "message" &&
       entry.message.runId !== null &&
+      entry.message.maintenance === undefined &&
       isCompactionCommandMessage(entry.message)
     ) {
       compactionRuns.set(entry.message.runId, idleCompactionOf(entry.message));
@@ -2361,7 +2451,9 @@ export function deriveMessagesTimelineRows(
     endedRunId !== null &&
     timelineEntries.findLastIndex((entry) => timelineEntryRunId(entry) === endedRunId) >=
       activeTurnHeaderIndex;
+  const rotationIsActive = unsettledRunId !== null && maintenancePrompts.has(unsettledRunId);
   const workingRowSuppressed =
+    rotationIsActive ||
     compactionOnlyRunFinished ||
     zenAnswerLanded ||
     (runningCompactionRunId !== null && activeCompactionRunId === null);
@@ -2432,6 +2524,7 @@ export function deriveMessagesTimelineRows(
       nextRows.push({
         kind: "turn-fold",
         id: `turn-fold:${turnFold.runId}`,
+        ...(turnFold.maintenanceTime ? { maintenanceTime: true } : {}),
         ...(deferredWorkItemIds.length > 0 ? { deferredWorkItemIds } : {}),
         createdAt: turnFold.createdAt,
         historyEndOrdinal: expanded
@@ -2825,7 +2918,9 @@ export function deriveMessagesTimelineRows(
 
     const compactionRunId = timelineEntry.message.runId;
     const compactionRun =
-      compactionRunId !== null && isCompactionCommandMessage(timelineEntry.message);
+      compactionRunId !== null &&
+      timelineEntry.message.maintenance === undefined &&
+      isCompactionCommandMessage(timelineEntry.message);
     if (compactionRun) {
       if (!compactedRunIds.has(compactionRunId) && compactionRunId !== activeCompactionRunId) {
         const pending = compactionRunId === runningCompactionRunId;
@@ -2866,6 +2961,7 @@ export function deriveMessagesTimelineRows(
         ? {}
         : { projectedItem: timelineEntry.projectedItem }),
       showAssistantMeta,
+      ...(afterMaintenance.has(timelineEntry.id) ? { suppressFreshSession: true } : {}),
       suppressEmptyResponse:
         timelineEntry.message.role === "assistant" &&
         timelineEntry.message.runId != null &&
@@ -2957,6 +3053,7 @@ export function deriveMessagesTimelineRows(
     !replyIsStreaming &&
     !setupOwnsWorkingSlot &&
     !hasActiveCompaction &&
+    !rotationIsActive &&
     !compactionOnlyRunFinished &&
     (latestToolFailed || (!hasActivityRow && !input.pendingApprovalRequestIds?.size))
   ) {

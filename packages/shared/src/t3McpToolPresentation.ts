@@ -473,6 +473,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_bot_list: tool(["List", "Listing", "Listed", "bots"], "bot-list"),
   t3_bot_workspace_set: tool(["Set", "Setting", "Set", "the Bot Workspace"], "bot-update"),
   t3_bot_upsert: tool(["Save", "Saving", "Saved", "a bot"], "bot-update"),
+  t3_bot_rotate_now: tool(["Rotate", "Rotating", "Rotated", "bot context"], "thread-update"),
   t3_bot_delete: tool(["Remove", "Removing", "Removed", "a bot"], "bot-update"),
   t3_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   t3_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
