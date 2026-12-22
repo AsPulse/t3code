@@ -14,11 +14,15 @@ export const BotRole = Schema.Literals(["primary", "secondary"]);
 export type BotRole = typeof BotRole.Type;
 
 export const BOT_ROTATION_PROMPT_MAX_LENGTH = 16_384;
+export const BOT_BOOTSTRAP_COMMAND_MAX_LENGTH = 4_096;
 const RotationPrompt = Schema.String.check(Schema.isMaxLength(BOT_ROTATION_PROMPT_MAX_LENGTH));
 export const BotContextRotation = Schema.Struct({
   enabled: Schema.Boolean,
   flushPrompt: RotationPrompt,
   bootstrapPrompt: RotationPrompt,
+  bootstrapCommand: Schema.optionalKey(
+    TrimmedNonEmptyString.check(Schema.isMaxLength(BOT_BOOTSTRAP_COMMAND_MAX_LENGTH)),
+  ),
   tokenThreshold: Schema.optionalKey(PositiveInt),
   rotateBeforeCacheExpires: Schema.optionalKey(Schema.Boolean),
   idleMinutes: Schema.optionalKey(PositiveInt),

@@ -8379,6 +8379,7 @@
   "517327095d4fc523": "Rotate before the prompt cache expires",
   "7f9306118f6d6f0e": "Flush prompt",
   "6c00abafc150c6ad": "Bootstrap prompt",
+  "9970aecc5b28316d": "Bootstrap command",
   "45c58c290029a7fc": "Default",
   "dffcdfb797dc8a95": [["name"], " options"],
   "0a50dcfccedd6ac3": "Connect to an environment to clear profile data",
