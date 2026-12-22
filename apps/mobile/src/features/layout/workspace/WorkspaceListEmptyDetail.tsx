@@ -12,6 +12,7 @@ import { WorkspaceEmptyDetail } from "../WorkspaceEmptyDetail";
  * detail. iOS clears the list's bar and keeps only New task.
  */
 export function WorkspaceListEmptyDetail(props: {
+  readonly title: string;
   readonly hasConnections: boolean;
   readonly onAddConnection: () => void;
   readonly onStartNewTask: () => void;
@@ -37,7 +38,7 @@ export function WorkspaceListEmptyDetail(props: {
           onPress={props.onStartNewTask}
         />
       </Toolbar>
-      <AppBar embedded title={gt({ context: "screen title, list of chat threads" })`Threads`} />
+      <AppBar embedded title={props.title} />
       <WorkspaceEmptyDetail
         onAddConnection={
           Platform.OS === "android" && !props.hasConnections ? props.onAddConnection : undefined

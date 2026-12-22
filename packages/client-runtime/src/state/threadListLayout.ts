@@ -1119,6 +1119,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   readonly activeReorderEnvironmentIds?: ReadonlySet<EnvironmentId>;
   readonly workingShelfEnabled?: boolean;
   readonly queuedThreadKeys?: ReadonlySet<string>;
+  readonly compactBotTasks?: boolean;
   readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
   readonly shelfPreferencesLoading?: boolean;
   readonly groupHeadings?: ThreadListLayout["groupHeadings"];
@@ -1153,7 +1154,8 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
     return {
       type: "list-thread",
       key: `list-thread:${item.thread.environmentId}:${item.thread.id}`,
-      item,
+      item:
+        input.compactBotTasks && item.variant === "card" ? { ...item, variant: "folder" } : item,
       snoozeWakeLabelText,
       timeLabel: timeLabel(item, snoozeWakeLabelText !== undefined),
       showTrailingDivider: false,
