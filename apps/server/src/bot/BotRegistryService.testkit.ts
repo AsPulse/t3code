@@ -16,6 +16,7 @@ import * as Bots from "./BotRegistryService.ts";
 
 export const projectId = ProjectId.make("project:bots");
 export const otherId = ProjectId.make("project:other");
+export const residentProjectId = ProjectId.make("project:resident");
 export const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" };
 export const projectOverrides = {
   defaultRuntimeMode: "approval-required",
@@ -24,7 +25,7 @@ export const projectOverrides = {
   futureSetting: { value: 42 },
 } satisfies ProjectSettingsOverrides & { futureSetting: unknown };
 
-const layerAdapter = ProviderAdapterRegistry.layerSingle({
+export const layerAdapter = ProviderAdapterRegistry.layerSingle({
   instanceId: modelSelection.instanceId,
   driver: ProviderDriverKind.make("codex"),
   getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
@@ -45,7 +46,7 @@ const seed = Layer.effectDiscard(
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
     const now = "2026-01-01T00:00:00.000Z";
-    for (const [index, id] of [projectId, otherId].entries()) {
+    for (const [index, id] of [projectId, otherId, residentProjectId].entries()) {
       yield* projects.apply({
         sequence: index + 1,
         eventId: EventId.make(`seed:${id}`),

@@ -103,6 +103,7 @@ export class BotRegistryError extends Schema.TaggedError<BotRegistryError>()("Bo
 }
 
 export const BOT_TASK_TAG = "bot:task";
+export const BOT_QUIET_TAG = "bot:quiet";
 
 export interface BotWorkspaceThreadIndex {
   readonly projects: ReadonlySet<ProjectId>;
