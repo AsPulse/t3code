@@ -1,3 +1,4 @@
+import type { ThreadTag } from "@t3tools/contracts/threadTags";
 import type { ResolvedTarget } from "../pullRequest/pullRequestTarget.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
@@ -125,6 +126,7 @@ export interface ThreadLaunchInput {
   readonly projectId: ProjectId;
   readonly title: string;
   readonly reviewPullRequest?: ResolvedTarget;
+  readonly tags?: ReadonlyArray<ThreadTag>;
   readonly generateTitle?: boolean;
   /** The caller chose `title`, so a first message keeps it. */
   readonly titleRenamed?: boolean;
@@ -1742,6 +1744,7 @@ const make = Effect.gen(function* () {
               projectId: input.projectId,
               title: input.title,
               ...(input.titleRenamed === true ? { titleRenamed: true } : {}),
+              ...(input.tags === undefined ? {} : { tags: input.tags }),
               modelSelection: input.modelSelection,
               runtimeMode: input.runtimeMode,
               interactionMode: input.interactionMode,

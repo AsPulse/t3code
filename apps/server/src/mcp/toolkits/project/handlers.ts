@@ -1,4 +1,11 @@
 import {
+  BOT_QUIET_TAG,
+  BOT_TASK_TAG,
+  botOwnerTag,
+  botWorkspaceThreadIndex,
+} from "@t3tools/contracts/botWorkspace";
+import { ThreadTag } from "@t3tools/contracts/threadTags";
+import {
   CommandId,
   GitRefName,
   MessageId,
@@ -23,6 +30,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { botTaskWakeOwner } from "../../../orchestration-v2/BotTaskCompletionReactor.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import { runOutcome } from "../../../orchestration-v2/RestartBackgroundNote.ts";
@@ -71,6 +79,7 @@ import { ThreadToolkit } from "../thread/tools.ts";
 import { type ProjectListRow, ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
+const isThreadTag = Schema.is(ThreadTag);
 
 function projectFailure(error: Project.ProjectServiceError) {
   if (error._tag === "ProjectOperationError") return unavailable();
@@ -312,6 +321,11 @@ const notifyWhenLaunchEnds = Effect.fn("mcp.notifyWhenLaunchEnds")(
                   }),
                 ),
               );
+    if (environmentId === undefined && (status === "completed" || status === "failed")) {
+      const task = yield* threads.getThreadShell(launched.threadId);
+      if (task && task.deletedAt === null && botTaskWakeOwner(task, status) === launched.callerId)
+        return;
+    }
     // An archived or deleted caller is not woken; loadCaller refuses a deleted one.
     const { caller } = yield* loadCaller();
     if (status === undefined || caller === undefined || caller.archivedAt !== null) return;
@@ -513,16 +527,16 @@ const launchesThread = McpToolAccess.startsThreads(
       } else {
         workspaceStrategy = input.workspaceStrategy;
       }
+      const serverSettings = replaying
+        ? undefined
+        : yield* ServerSettings.ServerSettingsService.pipe(
+            Effect.flatMap((settings) => settings.getSettings),
+            Effect.mapError(unavailable),
+          );
       const projectSettings =
-        replaying || project === undefined
+        serverSettings === undefined || project === undefined
           ? undefined
-          : yield* ServerSettings.ServerSettingsService.pipe(
-              Effect.flatMap((settings) => settings.getSettings),
-              Effect.mapError(unavailable),
-              Effect.map(
-                (settings) => resolveProjectSettings(settings, projectId, project).settings,
-              ),
-            );
+          : resolveProjectSettings(serverSettings, projectId, project).settings;
       let validatedModelSelection = input.modelSelection;
       if (!replaying && input.modelSelection !== undefined) {
         const requestedSelection = input.modelSelection;
@@ -673,6 +687,22 @@ const launchesThread = McpToolAccess.startsThreads(
         });
       }
       const launchedFrom = McpInvocationContext.callerThread(scope);
+      let tags = replaying ? launched?.tags : undefined;
+      if (serverSettings !== undefined && caller !== undefined && input.surface !== "work") {
+        const workspace = botWorkspaceThreadIndex(serverSettings.projectSettingsOverrides);
+        if (workspace.projects.has(caller.projectId) || workspace.residents.has(caller.id)) {
+          tags = [BOT_TASK_TAG];
+          const ownerTag = botOwnerTag(caller.id);
+          if (isThreadTag(ownerTag)) {
+            tags =
+              input.notifyOwner === false
+                ? [BOT_TASK_TAG, ownerTag, BOT_QUIET_TAG]
+                : [BOT_TASK_TAG, ownerTag];
+          } else {
+            yield* Effect.logWarning("Bot task owner tag is invalid", { threadId: caller.id });
+          }
+        }
+      }
       const result = yield* ThreadMessageIntake.launchThread({
         commandId,
         threadId,
@@ -682,6 +712,7 @@ const launchesThread = McpToolAccess.startsThreads(
         ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
         ...(input.generateTitle === true ? {} : { titleRenamed: true }),
         modelSelection,
+        ...(tags === undefined ? {} : { tags }),
         runtimeMode: startedRuntimeMode,
         interactionMode,
         // A worker gets its caller's tools as they are now; later changes stay with the caller.
