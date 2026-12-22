@@ -32,15 +32,57 @@ const implOf = <Impl>(client: Browser | BrowserContext | Page) => {
   return connection?.toImpl?.(client);
 };
 
-// The headless shell binds no BadgeService for service workers and kills the renderer of a
-// worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
-// can only go in ahead of that resume through its in-process session; without it nothing is stubbed.
-const stubWorkerBadges = (client: Browser | BrowserContext) => {
+export const playwrightRootSession = (client: Browser | BrowserContext) => {
   const impl = implOf<{
     readonly _session?: CdpSession;
     readonly _browser?: { readonly _session?: CdpSession };
   }>(client);
-  const root = impl?._browser?._session ?? impl?._session;
+  return impl?._browser?._session ?? impl?._session;
+};
+
+export const playwrightPageTargetId = (page: Page) =>
+  implOf<{ readonly delegate?: { readonly _targetId?: string } }>(page)?.delegate?._targetId;
+
+const PAGE_ATTACH_TIMEOUT_MS = 3_000;
+
+export const newBackgroundPage = async (context: BrowserContext): Promise<Page> => {
+  const browser = context.browser();
+  if (!browser) throw new Error("Playwright's Chromium browser is unavailable.");
+  const session = await browser.newBrowserCDPSession();
+  const attached = Promise.withResolvers<Page | null>();
+  const earlyPages = new Map<string, Page>();
+  let targetId: string | undefined;
+  const receive = (page: Page) => {
+    const id = playwrightPageTargetId(page);
+    if (!id) return;
+    if (targetId === undefined) earlyPages.set(id, page);
+    else if (id === targetId) attached.resolve(page);
+  };
+  context.on("page", receive);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Chrome closes an extension popup when the active tab in its window changes.
+    ({ targetId } = await session.send("Target.createTarget", {
+      url: "about:blank",
+      background: true,
+    }));
+    timer = setTimeout(() => attached.resolve(null), PAGE_ATTACH_TIMEOUT_MS);
+    const page = earlyPages.get(targetId) ?? (await attached.promise);
+    if (page) return page;
+    await session.send("Target.closeTarget", { targetId }).catch(Function.constVoid);
+    throw new Error("Playwright did not attach to the new Chromium page.");
+  } finally {
+    clearTimeout(timer);
+    context.off("page", receive);
+    await session.detach().catch(Function.constVoid);
+  }
+};
+
+// The headless shell binds no BadgeService for service workers and kills the renderer of a
+// worker that calls navigator.setAppBadge. Playwright resumes each worker itself, so the stub
+// can only go in ahead of that resume through its in-process session; without it nothing is stubbed.
+const stubWorkerBadges = (client: Browser | BrowserContext) => {
+  const root = playwrightRootSession(client);
   if (!root) return;
   const createChildSession = root.createChildSession.bind(root);
   root.createChildSession = (...args) => {
@@ -74,7 +116,7 @@ interface Options {
   readonly idleBrowserMs?: number;
   readonly onContextClose?: (context: BrowserContext) => void;
   readonly browserType?: Pick<BrowserType, "launch" | "launchPersistentContext">;
-  readonly fs?: Pick<typeof NodeFSP, "mkdir" | "rm">;
+  readonly fs?: Pick<typeof NodeFSP, "mkdir" | "rm" | "readFile">;
 }
 
 const UA_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = {
@@ -389,7 +431,12 @@ export class ServerBrowserContexts {
     const { executable, ...options } = await this.launchOptions();
     const extensions = extensionPaths(options.env);
     if (extensions.length > 0) {
-      options.args.push("--enable-unsafe-extension-debugging");
+      options.args.push(
+        "--enable-unsafe-extension-debugging",
+        // Chrome fits an extension popup onto the screen. The headless default of 800x600 is
+        // 400x300 at this scale factor, which cuts popups off at 210px tall.
+        "--screen-info={2560x1600}",
+      );
       options.ignoreDefaultArgs.push("--disable-extensions");
     }
     const chromium = this.chromium();
@@ -403,7 +450,7 @@ export class ServerBrowserContexts {
     stubWorkerBadges(context);
     if (extensions.length > 0) {
       try {
-        await loadExtensions(context, extensions);
+        await loadExtensions(context, extensions, this.fs().readFile);
       } catch (cause) {
         await context.close().catch(Function.constVoid);
         throw cause;

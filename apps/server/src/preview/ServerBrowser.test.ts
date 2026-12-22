@@ -40,6 +40,8 @@ import * as DesktopChannel from "./DesktopBrowserChannel.ts";
 import * as Manager from "./Manager.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as ServerBrowser from "./ServerBrowser.ts";
+import * as ServerBrowserExtensionPopup from "./ServerBrowserExtensionPopup.ts";
+import * as ServerBrowserExtensions from "./ServerBrowserExtensions.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
@@ -113,7 +115,12 @@ function makeSession(viewport: { width: number; height: number }) {
     detach: vi.fn(async () => {}),
     send: vi.fn(async (method: string, input?: unknown): Promise<Record<string, unknown>> => {
       if (method === "Page.getNavigationHistory") return { currentIndex: 0, entries: [{}] };
-      if (method === "Page.getLayoutMetrics") return { cssVisualViewport: { pageX: 0, pageY: 0 } };
+      if (method === "Page.getLayoutMetrics") {
+        return {
+          cssVisualViewport: { pageX: 0, pageY: 0 },
+          cssLayoutViewport: { clientWidth: viewport.width, clientHeight: viewport.height },
+        };
+      }
       if (method === "Page.captureScreenshot") {
         if ((input as { format: string }).format === "jpeg" && heldStill) await heldStill();
         // A snapshot sizes its screenshot from the PNG header; viewers get JPEG frames as-is.
@@ -4641,7 +4648,7 @@ it.effect.each([true, false])(
         _tag: "PreviewAutomationExecutionError",
         reason: expect.stringContaining("preview_open"),
       };
-      for (const operation of ["status", "open", "snapshot"] as const) {
+      for (const operation of ["status", "open", "snapshot", "close"] as const) {
         expect(
           yield* broker.invoke<void>({ scope, tabId, operation, input: {} }).pipe(Effect.flip),
         ).toMatchObject(denied);
@@ -4668,6 +4675,8 @@ it.effect.each([true, false])(
         sessions.find((session) => session.tabId !== homeId && session.tabId !== tabId)!.tabId,
       );
       child.commit("https://example.test/");
+      const listed = yield* manager.list({ threadId: scope.thread.threadId, forAgent: true });
+      expect(listed.sessions.map((session) => session.tabId)).toEqual([homeId]);
       expect(
         yield* broker
           .invoke<void>({ scope, tabId: childTabId, operation: "status", input: {} })
@@ -4676,6 +4685,130 @@ it.effect.each([true, false])(
       yield* broker.invoke({ scope, tabId: homeId, operation: "close", input: {} });
       expect(welcome.isClosed()).toBe(false);
       expect(yield* status).toMatchObject({ available: true, visible: false, tabId: null });
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect(
+  "only the controlling viewer can open and close an installed extension popup outside the tab list",
+  () =>
+    Effect.gen(function* () {
+      const { browser, broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const context = contexts[0]!;
+      const extension = { id: "test", name: "Popup Probe" };
+      using _extensions = vi
+        .spyOn(ServerBrowserExtensions, "contextExtensions")
+        .mockReturnValue([extension]);
+      const attaching = Promise.withResolvers<void>();
+      const popups: ReturnType<typeof makeContext>["page"][] = [];
+      using trigger = vi
+        .spyOn(ServerBrowserExtensionPopup, "triggerExtensionAction")
+        .mockImplementation(async (_context, _page, _id, excludeFromTabAdoption) => {
+          await attaching.promise;
+          const popup = makeContext(undefined, "chrome-extension://test/popup.html").page;
+          popups.push(popup);
+          context.addPage(popup);
+          const page = popup as unknown as Page;
+          excludeFromTabAdoption(page);
+          await context.emitAsync("page", popup);
+          return page;
+        });
+      const controlling = yield* browser.attachViewer(viewerInput(tabId, true));
+      const other = yield* browser.attachViewer(viewerInput(tabId, true));
+      const readOnly = yield* browser.attachViewer(viewerInput(tabId, false));
+      const extensions = yield* Queue.take(controlling.output).pipe(
+        Effect.repeat({ until: (message) => message._tag === "extensions" }),
+      );
+      expect(extensions).toEqual({ _tag: "extensions", extensions: [extension] });
+
+      const action = { type: "extensionAction", extensionId: extension.id };
+      yield* controlling.input({ type: "takeControl" });
+      yield* controlling.input({ ...action, extensionId: "unknown" });
+      yield* other.input(action);
+      yield* readOnly.input(action);
+      expect(trigger).not.toHaveBeenCalled();
+
+      yield* controlling.input(action);
+      expect(trigger).toHaveBeenCalledOnce();
+      attaching.resolve();
+      const nextPopup = (viewer: ServerBrowser.ServerBrowserViewer, open: boolean) =>
+        Queue.take(viewer.output).pipe(
+          Effect.repeat({
+            until: (message) => message._tag === "extensionPopup" && message.open === open,
+          }),
+        );
+      yield* nextPopup(controlling, true);
+      yield* nextPopup(other, true);
+      yield* nextPopup(readOnly, true);
+      const list = yield* manager.list({ threadId: scope.thread.threadId });
+      expect(list.sessions.map((session) => session.tabId)).toEqual([tabId]);
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId,
+        operation: "status",
+        input: {},
+      });
+      expect(status.tabs?.map((tab) => tab.tabId)).toEqual([tabId]);
+
+      const closePopup = { type: "closeExtensionPopup" };
+      yield* other.input(closePopup);
+      yield* readOnly.input(closePopup);
+      const attached = yield* browser.attachViewer({
+        extensionPopup: true,
+        ...viewerInput(tabId, true),
+        paused: true,
+      });
+      const popupCdp = context.sessions.at(-1)!;
+      yield* attached.setFrameCap(800, 600);
+      expect(popupCdp.send).not.toHaveBeenCalledWith("Page.startScreencast", expect.anything());
+      yield* attached.setPaused(false);
+      expect(popupCdp.send).toHaveBeenCalledWith(
+        "Page.startScreencast",
+        expect.objectContaining({ maxWidth: 800, maxHeight: 600 }),
+      );
+      const still = yield* Queue.take(attached.output).pipe(
+        Effect.repeat({ until: (message) => message._tag === "frame" }),
+      );
+      expect(still).toMatchObject({ _tag: "frame", data: Buffer.from("frame") });
+      yield* attached.setFrameCap(640, 480);
+      expect(popupCdp.send).toHaveBeenCalledWith(
+        "Page.startScreencast",
+        expect.objectContaining({ maxWidth: 640, maxHeight: 480 }),
+      );
+      yield* attached.setPaused(true);
+      expect(popupCdp.send).toHaveBeenCalledWith("Page.stopScreencast");
+      yield* controlling.input(action);
+      expect(trigger).toHaveBeenCalledOnce();
+      yield* nextPopup(controlling, false);
+      expect(
+        yield* Queue.take(attached.output).pipe(
+          Effect.repeat({ until: (message) => message._tag === "gone" }),
+        ),
+      ).toEqual({ _tag: "gone" });
+      expect(
+        yield* browser
+          .attachViewer({ ...viewerInput(tabId, true), extensionPopup: true })
+          .pipe(Effect.flip),
+      ).toBeInstanceOf(ServerBrowser.ServerBrowserTabNotFoundError);
+
+      yield* controlling.input(action);
+      expect(trigger).toHaveBeenCalledTimes(2);
+      yield* nextPopup(controlling, true);
+      const child = makeContext(undefined, "https://example.test/sign-in").page;
+      yield* Effect.promise(() => popups[1]!.emitAsync("popup", child));
+      const threadId = scope.thread.threadId;
+      const opened = (yield* manager.list({ threadId })).sessions.find(
+        (session) => session.openerTabId === tabId,
+      );
+      expect(opened).toBeDefined();
+      expect(opened).not.toHaveProperty("automationOwner");
+      expect(
+        (yield* manager.list({ threadId, forAgent: true })).sessions.map(
+          (session) => session.tabId,
+        ),
+      ).toEqual([tabId]);
+      yield* controlling.input(closePopup);
+      yield* nextPopup(controlling, false);
     }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
@@ -4874,6 +5007,40 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(layer)),
 );
 
+it.effect("reports a normal page's failure when leaving an extension before history answers", () =>
+  Effect.gen(function* () {
+    const { tabId } = yield* ready;
+    const manager = yield* Manager.PreviewManager;
+    const { page, sessions } = contexts[0]!;
+    const cdp = sessions[0]!;
+    page.commit("chrome-extension://test/inline.html");
+    page.emit("framenavigated", page);
+    const request = {
+      url: () => certificateError.url,
+      method: () => "GET",
+      isNavigationRequest: () => true,
+      frame: () => page,
+      redirectedFrom: () => null,
+      failure: () => ({ errorText: "net::ERR_CERT_AUTHORITY_INVALID" }),
+    };
+    const history = Promise.withResolvers<void>();
+    const send = cdp.send.getMockImplementation()!;
+    cdp.send.mockImplementation(async (method, input) => {
+      if (method === "Page.getNavigationHistory") await history.promise;
+      return send(method, input);
+    });
+    const events = yield* manager.subscribeEvents;
+    page.emit("request", request);
+    page.emit("requestfailed", request);
+    page.commit("chrome-error://chromewebdata/");
+    page.emit("framenavigated", page);
+    history.resolve();
+    let event = yield* PubSub.take(events);
+    while (event.type !== "failed") event = yield* PubSub.take(events);
+    expect(event).toMatchObject({ tabId, ...certificateError });
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
 it.effect("does not start recording if an extension was visited while waiting for capture", () =>
   Effect.gen(function* () {
     const { broker, tabId } = yield* ready;
@@ -4914,10 +5081,19 @@ it.effect("reveals a popup that reaches an extension before its navigation liste
     const manager = yield* Manager.PreviewManager;
     const events = yield* manager.subscribeEvents;
     const popup = makeContext().page;
-    popup.setViewportSize.mockImplementationOnce(async () =>
-      popup.commit("chrome-extension://test/welcome.html"),
-    );
-    yield* Effect.promise(() => contexts[0]!.page.emitAsync("popup", popup));
+    const committed = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    popup.setViewportSize.mockImplementationOnce(() => {
+      popup.commit("chrome-extension://test/welcome.html");
+      committed.resolve();
+      return resume.promise;
+    });
+    const opening = contexts[0]!.page.emitAsync("popup", popup);
+    yield* Effect.promise(() => committed.promise);
+    const listed = yield* manager.list({ threadId: scope.thread.threadId, forAgent: true });
+    resume.resolve();
+    yield* Effect.promise(() => opening);
+    expect(listed.sessions.map((session) => session.tabId)).toEqual([tabId]);
     let event = yield* PubSub.take(events);
     while (event.type !== "navigated" || !event.snapshot.revealRequest)
       event = yield* PubSub.take(events);
@@ -5038,4 +5214,31 @@ it.effect("does not retry a snapshot after the tab visits an extension", () =>
     ).toMatchObject({ reason: expect.stringContaining("discarded") });
     expect(page.ariaSnapshot).toHaveBeenCalledOnce();
   }).pipe(Effect.scoped, Effect.provide(layer)),
+);
+
+it.effect(
+  "filters extension tabs before the reported URL catches up and clears it on return to blank",
+  () =>
+    Effect.gen(function* () {
+      const { tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const threadId = scope.thread.threadId;
+      const events = yield* manager.subscribeEvents;
+      const page = contexts[0]!.page;
+      page.commit("chrome-extension://test/welcome.html");
+      page.emit("framenavigated", page);
+      expect((yield* manager.list({ threadId, forAgent: true })).sessions).toEqual([]);
+      let event = yield* PubSub.take(events);
+      while (event.type !== "navigated" || event.snapshot.navStatus._tag !== "Success")
+        event = yield* PubSub.take(events);
+      page.commit("about:blank");
+      page.emit("framenavigated", page);
+      do {
+        event = yield* PubSub.take(events);
+      } while (event.type !== "navigated" || event.snapshot.navStatus._tag !== "Idle");
+      yield* Effect.yieldNow;
+      expect((yield* manager.list({ threadId, forAgent: true })).sessions).toMatchObject([
+        { tabId, navStatus: { _tag: "Idle" } },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
 );

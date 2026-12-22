@@ -8,12 +8,14 @@ import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ServerBrowserContexts } from "./ServerBrowserContexts.ts";
+import { contextExtensions } from "./ServerBrowserExtensions.ts";
 
 const launches = {
   launch: vi.fn<BrowserType["launch"]>(),
   persistent: vi.fn<BrowserType["launchPersistentContext"]>(),
   mkdir: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
+  readFile: vi.fn(),
 };
 
 const makeContext = () => {
@@ -65,6 +67,7 @@ const options = () => ({
   fs: {
     mkdir: launches.mkdir,
     rm: launches.rm,
+    readFile: launches.readFile,
   },
 });
 
@@ -84,6 +87,7 @@ beforeEach(() => {
   launches.persistent.mockReset();
   launches.mkdir.mockClear();
   launches.rm.mockClear();
+  launches.readFile.mockReset();
 });
 
 describe("ServerBrowserContexts", () => {
@@ -187,9 +191,28 @@ describe("ServerBrowserContexts", () => {
         url: () => "chrome-extension://test/welcome.html",
         close: vi.fn(async () => {}),
       };
-      const send = vi.fn(async (_method: string, { path }: { path: string }) => {
-        if (fails && path === "/test/second") throw new Error("Invalid manifest");
-        return { id: "test" };
+      const manifests = new Map([
+        ["/test/first", { action: { default_title: "Toolbar title" } }],
+        ["/test/second", { action: { default_title: "__MSG_action__" } }],
+        ["/test/third", { browser_action: { default_title: "Legacy toolbar title" } }],
+        ["/test/fourth", { action: { default_title: "  " } }],
+      ]);
+      launches.readFile.mockImplementation(async (path: string) =>
+        JSON.stringify(manifests.get(NodePath.dirname(path))),
+      );
+      const send = vi.fn(async (method: string, params?: { path: string }) => {
+        if (method === "Extensions.getExtensions") {
+          return {
+            extensions: [
+              { id: "first", name: "First extension" },
+              { id: "second", name: "Localized second extension" },
+              { id: "third", name: "Third extension" },
+              { id: "fourth", name: "Fourth extension" },
+            ],
+          };
+        }
+        if (fails && params?.path === "/test/second") throw new Error("Invalid manifest");
+        return { id: NodePath.basename(params!.path) };
       });
       const session = { send, detach: vi.fn(async () => {}) };
       const persistent = Object.assign(makeContext(), {
@@ -201,13 +224,17 @@ describe("ServerBrowserContexts", () => {
       const pool = new ServerBrowserContexts({
         ...options(),
         env: {
-          T3CODE_SERVER_BROWSER_EXTENSIONS: ["/test/first", "", "/test/second"].join(
-            NodePath.delimiter,
-          ),
+          T3CODE_SERVER_BROWSER_EXTENSIONS: [
+            "/test/first",
+            "",
+            "/test/second",
+            "/test/third",
+            "/test/fourth",
+          ].join(NodePath.delimiter),
         },
       });
       try {
-        await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+        expect(contextExtensions(await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID))).toEqual([]);
         await pool.contextFor("work", "agent");
         expect(launches.launch).toHaveBeenCalledExactlyOnceWith(
           expect.objectContaining({
@@ -220,7 +247,13 @@ describe("ServerBrowserContexts", () => {
           await expect(loading).rejects.toThrow("Could not load browser extension at /test/second");
           expect(persistent.isClosed()).toBe(true);
         } else {
-          expect(await loading).toBe(persistent);
+          const loaded = await loading;
+          expect(loaded).toBe(persistent);
+          expect(contextExtensions(loaded)).toEqual([
+            { id: "first", name: "Toolbar title" },
+            { id: "second", name: "Localized second extension" },
+            { id: "fourth", name: "Fourth extension" },
+          ]);
           expect(startup.close).toHaveBeenCalledOnce();
           expect(welcome.close).not.toHaveBeenCalled();
           expect(persistent.isClosed()).toBe(false);
@@ -228,13 +261,23 @@ describe("ServerBrowserContexts", () => {
         expect(launches.persistent).toHaveBeenCalledExactlyOnceWith(
           "/test/profiles/work",
           expect.objectContaining({
-            args: expect.arrayContaining(["--enable-unsafe-extension-debugging"]),
+            args: expect.arrayContaining([
+              "--enable-unsafe-extension-debugging",
+              "--screen-info={2560x1600}",
+            ]),
             ignoreDefaultArgs: ["--enable-automation", "--disable-extensions"],
           }),
         );
         expect(send.mock.calls).toEqual([
           ["Extensions.loadUnpacked", { path: "/test/first" }],
           ["Extensions.loadUnpacked", { path: "/test/second" }],
+          ...(fails
+            ? []
+            : [
+                ["Extensions.loadUnpacked", { path: "/test/third" }],
+                ["Extensions.loadUnpacked", { path: "/test/fourth" }],
+                ["Extensions.getExtensions"],
+              ]),
         ]);
         expect(session.detach).toHaveBeenCalledOnce();
       } finally {
