@@ -164,6 +164,12 @@ export function summarizeT3ToolCalls(
   });
   let label: string;
   switch (action) {
+    case "bot-list":
+      label = done ? resolve(msg`Listed bots`) : resolve(msg`Listing bots`);
+      break;
+    case "bot-update":
+      label = done ? resolve(msg`Updated Bot Workspace`) : resolve(msg`Updating Bot Workspace`);
+      break;
     case "delegate": {
       const count = countEntities(entityIds("taskId"));
       label = done

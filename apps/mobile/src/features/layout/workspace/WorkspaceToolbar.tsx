@@ -18,7 +18,7 @@ import {
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useWorkspaceTabs } from "./WorkspaceTabsContext";
-import { shouldRestoreNativeSearch } from "./workspace-tabs-state";
+import { isThreadListTab, shouldRestoreNativeSearch } from "./workspace-tabs-state";
 import { useFloatingWorkspaceTabs, useSidebarWorkspaceTabs } from "./useSystemWorkspaceTabBar";
 import { WorkspaceTabToolbarButtons } from "./WorkspaceSectionToolbar";
 import { useWorkspaceCompose } from "./useWorkspaceCompose";
@@ -26,6 +26,7 @@ import { useRememberThreadSearch } from "../../home/useThreadSearchHistory";
 import { useOpenPullRequestReference } from "../../pull-requests/useOpenPullRequestReference";
 
 const SEARCH_LABELS = {
+  bots: msg("Search bots"),
   threads: msg("Search threads"),
   pullRequests: msg("Search pull requests"),
   issues: msg("Search issues"),
@@ -86,7 +87,7 @@ export function WorkspaceToolbar(props: {
   const lastNativeQueryRef = useRef(tab.query);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes externally selected recent searches into the native UISearchBar
   useEffect(() => {
-    if (selectedTab !== "threads" || tab.query === lastNativeQueryRef.current) return;
+    if (!isThreadListTab(selectedTab) || tab.query === lastNativeQueryRef.current) return;
     lastNativeQueryRef.current = tab.query;
     searchRef.current?.setText(tab.query);
   }, [selectedTab, tab.query]);
@@ -97,7 +98,7 @@ export function WorkspaceToolbar(props: {
     return true;
   };
   const cancelSearch = () => {
-    if (selectedTab === "threads") rememberSearch(tab.query);
+    if (isThreadListTab(selectedTab)) rememberSearch(tab.query);
     lastNativeQueryRef.current = "";
     workspace.cancelSearch(selectedTab);
   };
@@ -213,7 +214,7 @@ export function WorkspaceToolbar(props: {
                   onFocus: searchFocused,
                   onBlur: () => workspace.dispatch({ type: "expand", tab: selectedTab }),
                   onSearchButtonPress: () => {
-                    if (selectedTab === "threads") rememberSearch(tab.query);
+                    if (isThreadListTab(selectedTab)) rememberSearch(tab.query);
                     if (selectedTab === "pullRequests" && openPullRequestReference(tab.query)) {
                       workspace.dispatch({ type: "query", query: "", tab: selectedTab });
                       searchRef.current?.setText("");

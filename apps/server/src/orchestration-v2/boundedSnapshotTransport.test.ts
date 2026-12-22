@@ -47,6 +47,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.ts";
 import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { subscribeOrchestrationV2Thread } from "../ws.ts";
 import * as OrchestrationHttp from "./http.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -424,6 +425,7 @@ const TestLayer = Layer.mergeAll(
   OrchestrationEventStore.layer.pipe(Layer.provide(databaseLayer)),
   ProjectStore.layer.pipe(Layer.provide(databaseLayer)),
   layerNoopProjectEnrichment,
+  ServerSettings.layerTest({}),
 );
 
 const withHttp = <A>(use: (get: (path: string) => Promise<Response>) => Promise<A>) =>

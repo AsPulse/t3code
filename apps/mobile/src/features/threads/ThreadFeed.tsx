@@ -2411,6 +2411,11 @@ function renderFeedEntry(
             onOpenDetails={props.onOpenSetupDetails}
           />
         ) : null}
+        {entry.maintenanceTime ? (
+          <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+            {props.formatMessageTime(entry.createdAt)}
+          </Text>
+        ) : null}
       </View>
     );
   }
@@ -5224,7 +5229,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {gapControls(info.item.id)}
           {info.item.type === "message" &&
           info.item.message.projectedItem?.item.type === "user_message" &&
-          info.item.message.projectedItem.item.freshContext ? (
+          info.item.message.projectedItem.item.freshContext &&
+          !info.item.message.suppressFreshSession ? (
             <ThreadContextDivider
               label={gt`New session`}
               icon="arrow.clockwise"

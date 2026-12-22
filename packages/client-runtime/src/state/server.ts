@@ -83,6 +83,7 @@ import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
+import { createBotWorkspaceCommands } from "./botWorkspaceCommands.ts";
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
   EMPTY_SERVER_LIFECYCLE_STATE,
@@ -1985,6 +1986,7 @@ export function createServerEnvironmentAtoms<R, E>(
         );
       }),
     }),
+    bots: createBotWorkspaceCommands(runtime, configScheduler),
     updateSettings,
     mutateProviderInstance: updateSettings,
     prepareAcpRegistryAgent: createEnvironmentRpcCommand(runtime, {

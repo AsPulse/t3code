@@ -48,6 +48,7 @@ import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 import * as SessionStore from "../src/auth/SessionStore.ts";
 import * as BackgroundPolicy from "../src/background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../src/background/HostPowerMonitor.ts";
+import * as BotRegistry from "../src/bot/BotRegistryService.ts";
 import * as CheckpointStore from "../src/checkpointing/CheckpointStore.ts";
 import * as ServerConfigModule from "../src/config.ts";
 import * as DirectEndpoints from "../src/environment/DirectEndpoints.ts";
@@ -776,6 +777,7 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
 
   return Layer.mergeAll(
     ThreadLaunchService.layer,
+    BotRegistry.layer,
     layerThreadWorktreeRestore,
     VcsStatusBroadcaster.layer.pipe(
       Layer.provide(

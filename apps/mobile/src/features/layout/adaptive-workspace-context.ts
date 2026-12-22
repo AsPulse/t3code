@@ -21,7 +21,6 @@ export interface AdaptiveWorkspaceActions {
     routeKey: string | undefined,
     revealKey?: string,
   ) => () => void;
-  readonly setPrimarySidebarSearchQuery: (query: string) => void;
   /** Opens the inspector: its column where the window has one, otherwise a sheet. */
   readonly showInspector: () => void;
   readonly toggleAuxiliaryPane: () => void;
@@ -53,7 +52,6 @@ interface AdaptiveWorkspaceLayoutValue extends AdaptiveWorkspaceActions {
 interface WorkspacePaneStateValue {
   readonly panes: WorkspacePaneLayout;
   readonly fileInspector: FileInspectorPaneLayout;
-  readonly primarySidebarSearchQuery: string;
   /**
    * Whether the content pane offers a sidebar button: false without columns, on a list that keeps
    * its sidebar, and on a workspace page (Android Settings, Usage) that covers it.
@@ -81,7 +79,6 @@ export const AdaptiveWorkspaceContext = createContext<AdaptiveWorkspaceLayoutVal
   layout: compactLayout,
   startNewTask: () => undefined,
   registerWorkspaceInspector: () => () => undefined,
-  setPrimarySidebarSearchQuery: () => undefined,
   showInspector: () => undefined,
   toggleAuxiliaryPane: () => undefined,
   togglePrimarySidebar: () => undefined,
@@ -95,7 +92,6 @@ export const AdaptiveWorkspaceContext = createContext<AdaptiveWorkspaceLayoutVal
 export const WorkspacePaneStateContext = createContext<WorkspacePaneStateValue>({
   panes: compactPanes,
   fileInspector: compactFileInspector,
-  primarySidebarSearchQuery: "",
   sidebarToggleable: false,
   sidebarByOrientation: null,
 });
