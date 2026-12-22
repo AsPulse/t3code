@@ -2945,6 +2945,7 @@ export function isOlderSettledThreadShell(
 export const OrchestrationV2OlderSettledCount = Schema.Struct({
   projectId: ProjectId,
   count: NonNegativeInt,
+  spaces: Schema.optionalKey(Schema.Struct({ work: NonNegativeInt, bots: NonNegativeInt })),
 });
 export type OrchestrationV2OlderSettledCount = typeof OrchestrationV2OlderSettledCount.Type;
 
@@ -4710,6 +4711,7 @@ export const OrchestrationV2GetOlderSettledThreadsInput = Schema.Struct({
   before: OrchestrationV2OlderSettledCursor,
   /** Every project when absent. */
   projectIds: Schema.optionalKey(Schema.Array(ProjectId)),
+  space: Schema.optionalKey(Schema.Literals(["work", "bots"])),
   /** 0 reads only the counts. */
   limit: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 50 })),
   compactShell: Schema.optionalKey(Schema.Boolean),

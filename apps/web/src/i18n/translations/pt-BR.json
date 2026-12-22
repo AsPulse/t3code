@@ -23780,5 +23780,44 @@
   "db7510b9fd01d062": "Substituições",
   "4b0d04596075e4c8": "Todos os repositórios usam a conta padrão. Adicione uma substituição para usar outro login em um proprietário ou repositório.",
   "1c62629150f90c20": "Todos os repositórios deste proprietário",
-  "d474542c17ada902": "Adicionar substituição"
+  "d474542c17ada902": "Adicionar substituição",
+  "f8e598db22ecbb5d": "Mover para a barra lateral de trabalho",
+  "e7c5186e5d0053f0": "Mover para a barra lateral de bots",
+  "9fc199c12ecf9b38": [
+    "Remover ",
+    ["name"],
+    " do espaço de trabalho de bots? A conversa será mantida."
+  ],
+  "cc078274c1b47efe": "Espaço de trabalho de bots",
+  "985da0da6a389f92": "Usar como espaço de trabalho de bots",
+  "287a83f2688989e5": "Esta conexão não pode alterar as configurações do espaço de trabalho de bots.",
+  "488b5f14a0b6ea79": "Principal",
+  "70f4473794d83cea": "Definir como principal",
+  "47888fe745e37546": ["Alterar o ícone de ", ["name"]],
+  "2b866eaca681d0bd": "Adicionar bot",
+  "70c4276eea57cad1": "Nome do bot",
+  "badc96dcb2bdfbe2": "Bots: Abrir principal",
+  "6ab62de5edcfbad2": "Bots: Alternar",
+  "33db9717f03232b4": "Não lido",
+  "5f6659ddecd42dd4": "Modo da barra lateral",
+  "c266fc4b66cdd435": "Trabalho",
+  "03027d58fe8e299a": "Bots",
+  "e61d3985ae2703a9": "Bots com mensagens não lidas",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tarefa de bot em andamento"],
+        "other": [["count"], " tarefas de bots em andamento"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Bots secundários",
+  "373a698f1c83cdad": "Alternar a barra lateral de bots",
+  "310a0d0fe4dd3c90": "Abrir o bot principal",
+  "5ca335d00bfb757a": "Bots listados",
+  "eb4f524d31aca7b9": "Listando bots",
+  "6f1a928a414e3bb7": "Atualizando o espaço de trabalho de bots",
+  "798576b0cec8d31d": "Espaço de trabalho de bots atualizado"
 }

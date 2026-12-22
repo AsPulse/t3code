@@ -25474,5 +25474,46 @@
   "db7510b9fd01d062": "Nadpisania",
   "4b0d04596075e4c8": "Każde repozytorium używa konta domyślnego. Dodaj nadpisanie, aby użyć innego loginu dla właściciela lub repozytorium.",
   "1c62629150f90c20": "Wszystkie repozytoria tego właściciela",
-  "d474542c17ada902": "Dodaj nadpisanie"
+  "d474542c17ada902": "Dodaj nadpisanie",
+  "f8e598db22ecbb5d": "Przenieś do panelu Praca",
+  "e7c5186e5d0053f0": "Przenieś do panelu Boty",
+  "9fc199c12ecf9b38": [
+    "Usunąć bota ",
+    ["name"],
+    " z obszaru roboczego botów? Jego wątek zostanie zachowany."
+  ],
+  "cc078274c1b47efe": "Obszar roboczy botów",
+  "985da0da6a389f92": "Używaj jako obszaru roboczego botów",
+  "287a83f2688989e5": "To połączenie nie pozwala zmieniać ustawień obszaru roboczego botów.",
+  "488b5f14a0b6ea79": "Główny",
+  "70f4473794d83cea": "Ustaw jako głównego",
+  "47888fe745e37546": ["Zmień ikonę bota ", ["name"]],
+  "2b866eaca681d0bd": "Dodaj bota",
+  "70c4276eea57cad1": "Nazwa bota",
+  "badc96dcb2bdfbe2": "Boty: Otwórz głównego bota",
+  "6ab62de5edcfbad2": "Boty: Przełącz panel",
+  "33db9717f03232b4": "Nieprzeczytane",
+  "5f6659ddecd42dd4": "Tryb panelu bocznego",
+  "c266fc4b66cdd435": "Praca",
+  "03027d58fe8e299a": "Boty",
+  "e61d3985ae2703a9": "Nieprzeczytane powiadomienia od botów",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktywne zadanie bota"],
+        "few": [["count"], " aktywne zadania botów"],
+        "many": [["count"], " aktywnych zadań botów"],
+        "other": [["count"], " aktywnego zadania bota"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Boty dodatkowe",
+  "373a698f1c83cdad": "Przełącz panel Boty",
+  "310a0d0fe4dd3c90": "Otwórz głównego bota",
+  "5ca335d00bfb757a": "Wyświetlono listę botów",
+  "eb4f524d31aca7b9": "Pobieranie listy botów",
+  "6f1a928a414e3bb7": "Aktualizowanie obszaru roboczego botów",
+  "798576b0cec8d31d": "Zaktualizowano obszar roboczy botów"
 }

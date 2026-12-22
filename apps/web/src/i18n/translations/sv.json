@@ -23604,5 +23604,40 @@
   "db7510b9fd01d062": "Åsidosättningar",
   "4b0d04596075e4c8": "Alla repon använder standardkontot. Lägg till en åsidosättning för att använda en annan inloggning för en ägare eller ett repo.",
   "1c62629150f90c20": "Alla repon som ägaren har",
-  "d474542c17ada902": "Lägg till åsidosättning"
+  "d474542c17ada902": "Lägg till åsidosättning",
+  "f8e598db22ecbb5d": "Flytta till sidofältet för arbete",
+  "e7c5186e5d0053f0": "Flytta till sidofältet för botar",
+  "9fc199c12ecf9b38": ["Ta bort ", ["name"], " från arbetsytan för botar? Tråden behålls."],
+  "cc078274c1b47efe": "Arbetsyta för botar",
+  "985da0da6a389f92": "Använd som arbetsyta för botar",
+  "287a83f2688989e5": "Den här anslutningen kan inte ändra inställningarna för arbetsytan för botar.",
+  "488b5f14a0b6ea79": "Primär",
+  "70f4473794d83cea": "Gör till primär bot",
+  "47888fe745e37546": ["Byt ikon för ", ["name"]],
+  "2b866eaca681d0bd": "Lägg till bot",
+  "70c4276eea57cad1": "Botens namn",
+  "badc96dcb2bdfbe2": "Botar: Öppna primär",
+  "6ab62de5edcfbad2": "Botar: Växla",
+  "33db9717f03232b4": "Oläst",
+  "5f6659ddecd42dd4": "Sidofältsläge",
+  "c266fc4b66cdd435": "Arbete",
+  "03027d58fe8e299a": "Botar",
+  "e61d3985ae2703a9": "Botar med olästa meddelanden",
+  "d230553ddfe46a16": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " pågående botuppgift"],
+        "other": [["count"], " pågående botuppgifter"]
+      }
+    ]
+  ],
+  "e63f751a0925938d": "Sekundära botar",
+  "373a698f1c83cdad": "Växla sidofältet för botar",
+  "310a0d0fe4dd3c90": "Öppna primär bot",
+  "5ca335d00bfb757a": "Listade botar",
+  "eb4f524d31aca7b9": "Listar botar",
+  "6f1a928a414e3bb7": "Uppdaterar arbetsytan för botar",
+  "798576b0cec8d31d": "Uppdaterade arbetsytan för botar"
 }

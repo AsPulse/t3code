@@ -14591,5 +14591,9 @@
   "1200e62a6d540c14": [["hop"], " · Non vérifié"],
   "35191466396e93e0": ["+", ["percent"], " % maintenant"],
   "eb1790e015a8b351": ["+", ["percent"], " % Réinitialisation imminente"],
-  "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
+  "5ca335d00bfb757a": "Bots répertoriés",
+  "eb4f524d31aca7b9": "Liste des bots en cours",
+  "6f1a928a414e3bb7": "Mise à jour de l’espace de travail des bots",
+  "798576b0cec8d31d": "Espace de travail des bots mis à jour"
 }

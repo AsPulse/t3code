@@ -15662,5 +15662,9 @@
   "1200e62a6d540c14": [["hop"], " · Nie sprawdzono"],
   "35191466396e93e0": ["+", ["percent"], "% teraz"],
   "eb1790e015a8b351": ["+", ["percent"], "% resetuje się za chwilę"],
-  "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]]
+  "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]],
+  "5ca335d00bfb757a": "Wyświetlono listę botów",
+  "eb4f524d31aca7b9": "Pobieranie listy botów",
+  "6f1a928a414e3bb7": "Aktualizowanie obszaru roboczego botów",
+  "798576b0cec8d31d": "Zaktualizowano obszar roboczy botów"
 }

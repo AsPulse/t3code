@@ -5,6 +5,7 @@ import {
   type PendingSubagentRequest,
   presentThreadShell,
 } from "@t3tools/client-runtime/state/models";
+import { classifyThread } from "@t3tools/client-runtime/state/bot-workspace";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -52,6 +53,7 @@ import {
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
 import { useUiStateStore } from "../uiStateStore";
+import { botWorkspaceIndexAtom, workSidebarProjectGroups } from "../state/botWorkspace";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 
@@ -92,7 +94,9 @@ export function startThreadNotifications(
   let notificationSequence = 0;
   let scopedProjectKeys: ReadonlySet<string> | null = null;
   const inProjectScope = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) =>
-    scopedProjectKeys === null || scopedProjectKeys.has(`${environmentId}:${thread.projectId}`);
+    scopedProjectKeys === null ||
+    scopedProjectKeys.has(`${environmentId}:${thread.projectId}`) ||
+    classifyThread(registry.get(botWorkspaceIndexAtom), thread) !== "work";
 
   const visitedAtMs = (thread: EnvironmentThreadShell) =>
     thread.lastVisitedAt ? Date.parse(thread.lastVisitedAt) : Number.NEGATIVE_INFINITY;
@@ -513,7 +517,7 @@ export function startThreadNotifications(
       mSource,
     );
     const scope = resolveSidebarProjectScope({
-      groups,
+      groups: workSidebarProjectGroups(groups, registry.get(botWorkspaceIndexAtom)),
       keys: useUiStateStore.getState().sidebarProjectScopeKeys,
       settings,
     });
@@ -526,6 +530,7 @@ export function startThreadNotifications(
   const unsubscribeProjects = [
     registry.subscribe(environmentProjects.projectsAtom, syncProjectScope),
     registry.subscribe(primaryEnvironmentIdAtom, syncProjectScope),
+    registry.subscribe(botWorkspaceIndexAtom, syncProjectScope),
   ];
   const onSettings = () => {
     syncProjectScope();

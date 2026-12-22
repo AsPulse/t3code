@@ -8,6 +8,7 @@ import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { dispatchPreviewAction, type PreviewAction } from "../components/preview/previewActionBus";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
+import { readSidebarBotIndex, useSidebarBotMode } from "../components/sidebar/sidebarBots";
 import { isBrowserSurfaceFocused, isPanelFindAvailable } from "../lib/previewFocus";
 import {
   resolveScopedNewThreadProjectRef,
@@ -29,8 +30,9 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   buildSidebarProjectSnapshots,
-  resolveSidebarProjectScopeKeys,
+  resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
+import { workSidebarProjectGroups } from "../state/botWorkspace";
 import { readProjects, readThreadShell } from "../state/entities";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { environmentPresentations } from "../state/presentation";
@@ -160,13 +162,17 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         const excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
         const groups = readProjectGroups(excludedEnvironmentIds);
         const settings = getClientSettings();
-        const scopeKeys = resolveSidebarProjectScopeKeys({
-          groups,
-          keys: sidebarProjectScopeKeys,
+        const botIndex = readSidebarBotIndex(excludedEnvironmentIds);
+        const workGroups = workSidebarProjectGroups(groups, botIndex);
+        const botsMode =
+          botIndex.workspaces.length > 0 && useSidebarBotMode.getState().mode === "bots";
+        const { projectGroups } = resolveSidebarProjectScope({
+          groups: workGroups,
+          keys: botsMode ? [] : sidebarProjectScopeKeys,
           settings: selectProjectGroupingSettings(settings),
         });
         const { activeThread, activeDraftThread } = readThreadContext();
-        const visibleGroups = pickableProjectGroups(groups);
+        const visibleGroups = pickableProjectGroups(workGroups);
         const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
         const scopedProjectRef = resolveScopedNewThreadProjectRef({
           shiftKey: false,
@@ -175,7 +181,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
               ? visibleGroups
               : settings.boringSidebarEnabled
                 ? []
-                : visibleGroups.filter((group) => scopeKeys.includes(group.projectKey)),
+                : projectGroups,
           viewed: activeThread ?? activeDraftThread,
         });
         if (scopedProjectRef) {
@@ -186,7 +192,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         if (
           !shouldCreateNewThreadInCurrentProject(
             hasEnvironmentFilter,
-            visibleGroups.length,
+            groups.filter((group) => !group.archived).length,
             groups.length,
           )
         ) {

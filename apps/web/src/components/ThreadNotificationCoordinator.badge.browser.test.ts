@@ -45,6 +45,12 @@ vi.mock(import("../state/presentation"), async (original) => {
   const actual = await original();
   return {
     ...actual,
+    environmentPresentations: {
+      ...actual.environmentPresentations,
+      get serverConfigsAtom() {
+        return serverConfigsAtom as never;
+      },
+    },
     environmentSummaries: {
       ...actual.environmentSummaries,
       // Read lazily: the factory runs before this module's own bindings exist.
@@ -107,6 +113,7 @@ const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
 const environmentIdsAtom = Atom.make<ReadonlyArray<string>>([]);
 const noRequestsAtom = Atom.make<ReadonlyMap<string, "approval" | "user_input">>(new Map());
 const noDelegatedAtom = Atom.make<ReadonlySet<string>>(new Set<string>());
+const serverConfigsAtom = Atom.make(new Map<string, unknown>());
 const projectsAtom = Atom.make(
   ["project", "other"].map((id) => ({
     id,
@@ -140,6 +147,7 @@ class TestNotification extends EventTarget {
 
 const thread = {
   id: "thread",
+  tags: [] as string[],
   title: "Test thread",
   archivedAt: null as string | null,
   hasPendingApprovals: false,
@@ -157,6 +165,7 @@ function toV2ThreadShell(input: typeof thread) {
   const latestTurn = input.latestTurn;
   return {
     id: input.id,
+    tags: input.tags,
     projectId: "project",
     title: input.title,
     providerInstanceId: "codex",
@@ -531,4 +540,51 @@ it("notifies like the sidebar when the filtered project has not loaded", async (
   );
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent.map(({ title }) => title)).toEqual(["Thread completed"]);
+});
+
+it("keeps resident and task alerts while filtering Work, until the workspace is disabled", async () => {
+  await using app = setup();
+  const resident = { id: "resident", title: "Resident" };
+  const task = { id: "task", title: "Task", tags: ["bot:task"] };
+  state.shells.set("one", shell(resident, task, thread));
+  app.start();
+  registry.set(
+    serverConfigsAtom,
+    new Map([
+      [
+        "one",
+        {
+          settings: {
+            projectSettingsOverrides: {
+              bots: {
+                botWorkspace: {
+                  enabled: true,
+                  bots: [{ threadId: resident.id, role: "primary", order: 0 }],
+                },
+              },
+            },
+          },
+        },
+      ],
+    ]),
+  );
+  useUiStateStore.setState({ sidebarProjectScopeKeys: ["one:/repo/other"] });
+  const latestTurn = {
+    turnId: "turn",
+    state: "completed",
+    completedAt: "2026-09-13T07:00:01.000Z",
+  };
+  state.shells.set(
+    "one",
+    shell({ ...resident, latestTurn }, { ...task, latestTurn }, { latestTurn }),
+  );
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(2));
+  expect(TestNotification.sent.map(({ options }) => options.body)).toEqual(["Resident", "Task"]);
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
+  useUiStateStore.setState({ sidebarProjectScopeKeys: ["one:/repo/other"] });
+  for (const notification of TestNotification.sent)
+    expect(notification.close).not.toHaveBeenCalled();
+  registry.set(serverConfigsAtom, new Map());
+  for (const notification of TestNotification.sent)
+    expect(notification.close).toHaveBeenCalledOnce();
 });
