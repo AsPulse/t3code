@@ -26,6 +26,7 @@ it.effect("keeps saved bots and other overrides while enabling only one workspac
       enabled: true,
       flushPrompt: "Save a handoff",
       bootstrapPrompt: "Read the handoff",
+      bootstrapCommand: "node scripts/bootstrap.mjs",
       tokenThreshold: 100,
     };
     const added = yield* bots.upsert({ projectId, name: "Resident", contextRotation });

@@ -46,8 +46,10 @@ import * as Semaphore from "effect/Semaphore";
 import * as Struct from "effect/Struct";
 import * as EffectAcpErrors from "effect-acp/errors";
 
+import { runBotBootstrapCommand } from "../bot/BotBootstrapCommand.ts";
 import { readRotationHandoff } from "../bot/BotContextRotation.ts";
 import * as ServerConfig from "../config.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import {
   CLAUDE_PROVIDER,
   CLAUDE_QUERY_ENDED_BEFORE_TURN_DETAIL,
@@ -466,6 +468,7 @@ export const layer: Layer.Layer<
   | ServerConfig.ServerConfig
   | ServerSettings.ServerSettingsService
   | GitWorkflowService.GitWorkflowService
+  | ProcessRunner.ProcessRunner
   | ProjectService.ProjectService
   | ProjectStore.ProjectStoreV2
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
@@ -488,6 +491,7 @@ export const layer: Layer.Layer<
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const projects = yield* ProjectStore.ProjectStoreV2;
+    const processes = yield* ProcessRunner.ProcessRunner;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     // Optional so the orchestration core keeps running without the provider registry in tests.
     const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
@@ -1917,16 +1921,43 @@ export const layer: Layer.Layer<
         run.freshContext === true && message.scheduledTaskId === undefined
           ? yield* readRotationHandoff(projectionStore, projection, run.ordinal)
           : null;
-      const rotationContext =
+      const initial =
+        rotation === null &&
+        message.maintenance === undefined &&
+        message.scheduledTaskId === undefined &&
+        !projection.runs.some((prior) => prior.ordinal < run.ordinal && prior.startedAt !== null);
+      const bot =
+        rotation !== null || initial
+          ? botForThread(yield* serverSettings.getSettings, threadId)
+          : undefined;
+      const config = bot?.contextRotation;
+      let rotationContext =
         rotation === null
           ? ""
-          : [
-              botForThread(yield* serverSettings.getSettings, input.threadId)?.contextRotation
-                ?.bootstrapPrompt,
-              rotation.summary,
-            ]
+          : [config?.bootstrapPrompt, rotation.summary]
               .filter((part) => part !== undefined && part.trim() !== "")
               .join("\n\n");
+      if (bot !== undefined && config?.enabled === true && config.bootstrapCommand !== undefined) {
+        const project = yield* projects.get(projection.thread.projectId);
+        if (Option.isSome(project)) {
+          const context = yield* runBotBootstrapCommand({
+            command: config.bootstrapCommand,
+            cwd: project.value.workspaceRoot,
+            input: {
+              botId: bot.id,
+              botName: bot.name,
+              botRole: bot.role,
+              projectId: projection.thread.projectId,
+              threadId,
+              bootstrapPrompt: config.bootstrapPrompt,
+              ...(rotation === null
+                ? { trigger: "initial", flushSummary: null }
+                : { trigger: "rotation", flushSummary: rotation.summary }),
+            },
+          }).pipe(Effect.provideService(ProcessRunner.ProcessRunner, processes));
+          rotationContext = context ?? rotationContext;
+        }
+      }
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
       const noteContinuation = isRestartNoteContinuation(
         run,
