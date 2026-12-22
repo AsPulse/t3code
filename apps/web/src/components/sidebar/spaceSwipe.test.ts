@@ -210,7 +210,11 @@ function wheel(state: SpaceSwipe, time: number, dx: number, dy = 0) {
 type Recording = readonly (readonly [number, number, number?])[];
 type Run = { start: number; target: number; finish?: number; interrupted?: number };
 
-function replay(samples: Recording, initialPage: 0 | 1) {
+function replay(
+  samples: Recording,
+  initialPage: 0 | 1,
+  inputKind: "phaseless" | "phased" | null = null,
+) {
   const frameMs = 1000 / 60;
   let state = createSpaceSwipe(initialPage);
   let releaseAt = Infinity;
@@ -240,7 +244,7 @@ function replay(samples: Recording, initialPage: 0 | 1) {
       }
     }
   };
-  for (const [time, dx, dy] of samples) {
+  for (const [index, [time, dx, dy]] of samples.entries()) {
     if (releaseAt <= time) {
       advance(releaseAt);
       update(releaseSpaceSwipe(state, width, releaseAt), releaseAt);
@@ -248,7 +252,14 @@ function replay(samples: Recording, initialPage: 0 | 1) {
     }
     advance(time);
     const gesture = state.gesture;
-    update(wheel(state, time, dx, dy).state, time);
+    const result = advanceSpaceSwipe(
+      state,
+      preciseSample(time, dx, dy),
+      width,
+      time,
+      index === 0 ? inputKind : null,
+    );
+    update(result.state, time);
     if (gesture !== state.gesture) {
       releaseAt = time + (spaceSwipeReleaseDelay(state.gesture) ?? Infinity);
     }
@@ -324,6 +335,17 @@ describe("space swipe", () => {
   ] as const)("replays the $name recording", ({ samples, page, landings }) => {
     expect(replay(samples, page)).toEqual(landings);
   });
+
+  it.each([
+    { kind: "phaseless", start: 34, finish: 367.333 },
+    { kind: "phased", start: 295, finish: 611.667 },
+    { kind: null, start: 295, finish: 611.667 },
+  ] as const)(
+    "replays the latest trackball with native classification $kind",
+    ({ kind, start, finish }) => {
+      expect(replay(latestTrackballWorkToBots, 0, kind)).toEqual([{ start, target: 1, finish }]);
+    },
+  );
 
   it("classifies pixel, line and page wheel input from the reported legacy deltas", () => {
     const sample = preciseSample(0, 40);
