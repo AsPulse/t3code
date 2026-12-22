@@ -101,14 +101,17 @@ const mutations = [
   { type: "releaseControl" },
   { type: "dialog", accept: true },
   { type: "viewport", setting: { _tag: "fill" } },
+  { type: "extensionAction", extensionId: "probe" },
 ];
 
 it.effect.each([
-  { hasOperateScope: false, interactive: true },
-  { hasOperateScope: true, interactive: true },
-  { hasOperateScope: true, interactive: false },
-])("streams frames and acks while gating page mutations (%s)", ({ hasOperateScope, interactive }) =>
+  { hasOperateScope: false, interactive: true, extensionPopup: false },
+  { hasOperateScope: true, interactive: true, extensionPopup: false },
+  { hasOperateScope: true, interactive: false, extensionPopup: false },
+  { hasOperateScope: true, interactive: true, extensionPopup: true },
+])("streams with scoped control (%s)", (options) =>
   Effect.gen(function* () {
+    const { hasOperateScope, interactive, extensionPopup } = options;
     const canOperate = hasOperateScope && interactive;
     const scopes = hasOperateScope
       ? [AuthOrchestrationReadScope, AuthPreviewOperateScope]
@@ -119,6 +122,11 @@ it.effect.each([
     const frame = new Uint8Array([255, 216, 255, 217]);
     const output = yield* Queue.make<ServerBrowser.ServerBrowserViewerOutput>();
     yield* Queue.offer(output, { _tag: "viewport", width: 1280, height: 800 });
+    const extensions = [{ id: "probe", name: "Popup Probe" }];
+    if (!extensionPopup) {
+      yield* Queue.offer(output, { _tag: "extensions", extensions });
+      yield* Queue.offer(output, { _tag: "extensionPopup", open: true });
+    }
     yield* Queue.offerAll(output, [
       { _tag: "frame", data: frame, ack: Effect.void },
       { _tag: "frame", data: frame, ack: Effect.void },
@@ -155,19 +163,19 @@ it.effect.each([
     const auth = Context.get(services, EnvironmentAuth.EnvironmentAuth);
     const { ticket } = yield* issueMediaTicket(auth, scopes);
     const origin = HttpServer.formatAddress(server.address).replace(/^http/, "ws");
-    const resource = `/api/preview-stream/ws?threadId=thread&tabId=tab&wsTicket=${ticket}${interactive ? "" : "&interactive=false"}`;
+    const resource = `/api/preview-stream/ws?threadId=thread&tabId=tab&wsTicket=${ticket}${interactive ? "" : "&interactive=false"}${extensionPopup ? "&extensionPopup=1" : ""}`;
     const received = Promise.withResolvers<void>();
     const socket = yield* Effect.acquireRelease(
       Effect.sync(() => new WebSocket(`${origin}${resource}`)),
       (socket) => Effect.sync(() => socket.close()),
     );
     socket.binaryType = "arraybuffer";
-    const viewports: unknown[] = [];
+    const messages: unknown[] = [];
     const frames: Uint8Array[] = [];
     socket.addEventListener("error", () => received.reject(new Error("stream failed")));
     socket.addEventListener("message", (event) => {
       if (typeof event.data === "string") {
-        viewports.push(JSON.parse(event.data));
+        messages.push(JSON.parse(event.data));
         return;
       }
       const data = new Uint8Array(event.data as ArrayBuffer);
@@ -184,9 +192,15 @@ it.effect.each([
     // Input is forked, so a viewer allowed to operate also waits for the last of it.
     if (canOperate) yield* Effect.promise(() => delivered.promise);
     expect(frames).toEqual([frame, frame]);
-    expect(viewports).toEqual([
+    expect(messages).toEqual([
       { type: "frameCapSupported" },
       { type: "viewport", width: 1280, height: 800 },
+      ...(extensionPopup
+        ? []
+        : [
+            { type: "extensions", extensions },
+            { type: "extensionPopup", open: true },
+          ]),
     ]);
     expect(inputs).toEqual(canOperate ? [...mutations, null] : []);
     expect(attachments).toEqual([
@@ -197,6 +211,7 @@ it.effect.each([
         maxHeight: 800,
         quality: 70,
         canOperate,
+        ...(extensionPopup ? { extensionPopup: true } : {}),
       },
     ]);
   }),
