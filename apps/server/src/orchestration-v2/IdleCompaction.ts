@@ -15,7 +15,7 @@ import { runOutcome } from "./RestartBackgroundNote.ts";
 const MIN_CONTEXT_TOKENS = COMPACTION_SUGGESTION_MIN_TOKENS;
 // Start this long before the cache expires: enough for the session to resume
 // and send the compaction while the cache is still warm.
-const LEAD_MS = 2 * 60_000;
+export const LEAD_MS = 2 * 60_000;
 const CLAUDE_SESSION_CRON_TASK_PREFIX = "claude-session-cron:";
 
 // ScheduleWakeup and session crons live only in the Claude process without
