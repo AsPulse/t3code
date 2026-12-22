@@ -11,7 +11,7 @@ carry/send-button-context-menu-queue 実行中のターンで送信ボタンを�
 carry/nested-subagents-in-lineage Lineage パネルで子孫サブエージェントを入れ子表示する（v0.1.16 から upstream #49751 の子孫取得処理を利用）
 # carry/bot-tasks-wakeup carry/bots に統合
 # carry/bot-context-rotation carry/bots に統合
-carry/bots             Bot Workspace・Work/Bots 2 モードサイドバー（横スクロールで切替）・Bot 管理 MCP・Bot タスク自動タグと完了ウェイク・汎用コンテキストローテーション（bot-workspace-sidebar / bot-tasks-wakeup / bot-context-rotation を統合）
+carry/bots             Bot Workspace・Work/Bots 2 モードサイドバー（横スクロールで切替）・Bot 管理 MCP・Bot タスク自動タグと完了ウェイク・汎用コンテキストローテーション（bot-workspace-sidebar / bot-tasks-wakeup / bot-context-rotation を統合）・モバイル Bots タブ・プロジェクトの bootstrap コマンド
 carry/server-browser-extensions サーバーブラウザに未パッケージの拡張（1Password など）を読み込み、拡張が開いた画面をユーザーのタブとして映す。拡張のタブはエージェントから操作も読み取りもできない。ブラウザの実行ファイルも環境変数で指定できる
 carry/android-package-override Android の applicationId を T3CODE_ANDROID_PACKAGE で上書きする（ローカル APK を dev.aspulse.t3code でビルドするため）
-carry/mobile-lucide-icons モバイルでも web と同じ lucide アイコンでプロジェクトと bot のアイコンを描く（upstream にも出せる修正。upstream main でもモバイルは message-square-dashed しか描けない）
+carry/mobile-lucide-icons モバイル（React Native）でプロジェクト・bot・リンクチップに Web と同じ Lucide アイコンを表示（v0.1.17 から upstream #58658 の SVG 生成処理を利用）
