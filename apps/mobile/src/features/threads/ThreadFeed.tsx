@@ -5224,7 +5224,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
           {gapControls(info.item.id)}
           {info.item.type === "message" &&
           info.item.message.projectedItem?.item.type === "user_message" &&
-          info.item.message.projectedItem.item.freshContext ? (
+          info.item.message.projectedItem.item.freshContext &&
+          !info.item.message.suppressFreshSession ? (
             <ThreadContextDivider
               label={gt`New session`}
               icon="arrow.clockwise"

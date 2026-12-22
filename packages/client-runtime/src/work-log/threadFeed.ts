@@ -164,6 +164,8 @@ export interface ThreadFeedMessage {
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: import("@t3tools/contracts").OrchestrationV2LinkedSender;
   readonly idleCompaction?: import("@t3tools/contracts").OrchestrationV2IdleCompaction;
+  readonly maintenance?: import("@t3tools/contracts").OrchestrationV2Maintenance;
+  readonly suppressFreshSession?: true;
   readonly visibility: OrchestrationV2ProjectedTurnItem["visibility"];
   readonly sourceThreadId: ThreadId;
   readonly createdAt: string;
@@ -1715,16 +1717,70 @@ function deriveThreadFeedRunFolds(
   feed: ReadonlyArray<ThreadFeedEntry>,
   latestRun: ThreadFeedLatestRun | null,
   runlessWorkActive: boolean,
+  failedRunIds: ReadonlySet<RunId>,
+  maintenancePrompts: ReadonlyMap<RunId, ThreadFeedEntry>,
+  maintenanceOnly: boolean,
   resolve: M,
   retainedAnswerIds: ReadonlySet<string>,
   foldAgents: boolean,
 ): ReadonlyMap<string, ThreadFeedRunFold> {
+  if (maintenanceOnly && maintenancePrompts.size === 0) return new Map();
   const { groupsByRunId, runlessKey, wakeEntryIds } = groupFeedEntriesByRun(
     feed,
     separateSubagentWakeRunIds(latestRun),
   );
   const activeRunId = unsettledRunId(latestRun);
   const foldsByAnchorId = new Map<string, ThreadFeedRunFold>();
+  if (maintenancePrompts.size > 0) {
+    const entriesByRun = new Map<RunId, ThreadFeedEntry[]>();
+    for (const entry of feed) {
+      const runId = feedEntryRunId(entry);
+      if (runId === null || !maintenancePrompts.has(runId)) continue;
+      const entries = entriesByRun.get(runId);
+      if (entries === undefined) entriesByRun.set(runId, [entry]);
+      else entries.push(entry);
+    }
+    for (const [runId, prompt] of maintenancePrompts) {
+      const entries = entriesByRun.get(runId) ?? [prompt];
+      const lastEntry = entries.at(-1) ?? prompt;
+      const latest = latestRun?.runId === runId ? latestRun : null;
+      const deferredWorkItemIds = entries.flatMap((entry) =>
+        entry.type === "activity-group"
+          ? entry.activities.flatMap((activity) =>
+              activity.projectedItem.item.deferredWork
+                ? [String(activity.projectedItem.sourceItemId)]
+                : [],
+            )
+          : [],
+      );
+      const label =
+        activeRunId === runId
+          ? resolve(msg("Rotating context…"))
+          : failedRunIds.has(runId) ||
+              entries.some(
+                (entry) =>
+                  entry.type === "activity-group" &&
+                  entry.activities.some(
+                    ({ projectedItem: { item } }) =>
+                      item.type === "run_interrupt_request" || item.type === "run_interrupt_result",
+                  ),
+              ) ||
+              latest?.status === "cancelled" ||
+              latest?.status === "interrupted"
+            ? resolve(msg("Context rotation failed"))
+            : resolve(msg("Context rotated"));
+      foldsByAnchorId.set(prompt.id, {
+        runId,
+        createdAt: latest?.completedAt ?? lastEntry.createdAt,
+        historyEndOrdinal: feedEntryHistoryEndOrdinal(lastEntry),
+        hiddenEntryIds: new Set(entries.map((entry) => entry.id)),
+        ...(deferredWorkItemIds.length > 0 ? { deferredWorkItemIds } : {}),
+        label,
+      });
+    }
+  }
+  if (maintenanceOnly) return foldsByAnchorId;
+
   for (const [runId, group] of groupsByRunId) {
     const hasItem = (matches: (item: OrchestrationV2TurnItem) => boolean) =>
       group.entries.some(
@@ -1734,6 +1790,7 @@ function deriveThreadFeedRunFolds(
       );
     const stopped = hasItem((item) => item.type === "run_interrupt_result");
     if (
+      maintenancePrompts.has(runId) ||
       runId === activeRunId ||
       (runlessWorkActive && runId === runlessKey) ||
       // A stopped run stays itemized only until a newer run starts.
@@ -2410,6 +2467,16 @@ export function deriveThreadFeedPresentation(
         foldRetainedAssistantIds,
       )
     : null;
+  const maintenancePrompts = new Map<RunId, ThreadFeedEntry>();
+  for (const entry of feed.slice(start)) {
+    if (
+      entry.type === "message" &&
+      entry.message.maintenance !== undefined &&
+      entry.message.runId !== null
+    ) {
+      maintenancePrompts.set(entry.message.runId, entry);
+    }
+  }
   const trailingActivityGroupIds = new Set<string>();
   for (const [runId, group] of groupsByRunId) {
     if (
@@ -2443,6 +2510,11 @@ export function deriveThreadFeedPresentation(
     if (runId !== null) {
       if (!firstEntryByRun.has(runId)) firstEntryByRun.set(runId, index);
       lastEntryByRun.set(runId, index);
+    }
+    if (runId !== null && maintenancePrompts.has(runId)) {
+      retainedFeed.push(entry);
+      retainedFeedIndices.push(index);
+      continue;
     }
     if (
       entry.type === "activity-group" &&
@@ -2503,16 +2575,17 @@ export function deriveThreadFeedPresentation(
       compactionItemRunIds.add(entry.runId);
     }
   }
-  const foldsByAnchorId = zen
-    ? new Map<string, ThreadFeedRunFold>()
-    : deriveThreadFeedRunFolds(
-        sourceFeed,
-        latestRun,
-        isWorking && runlessWorkActive,
-        resolve,
-        new Set([...finalAnswerIds(sourceFeed), ...foldRetainedAssistantIds]),
-        display.hasSubagents === true,
-      );
+  const foldsByAnchorId = deriveThreadFeedRunFolds(
+    sourceFeed,
+    latestRun,
+    isWorking && runlessWorkActive,
+    failedRunIds,
+    maintenancePrompts,
+    zen,
+    resolve,
+    new Set([...finalAnswerIds(sourceFeed), ...foldRetainedAssistantIds]),
+    display.hasSubagents === true,
+  );
   const collapsedEntryIds = new Set<string>();
   for (const fold of foldsByAnchorId.values()) {
     if (!expandedRunIds.has(fold.runId)) {
@@ -2520,7 +2593,7 @@ export function deriveThreadFeedPresentation(
     }
   }
   // The working run's fold row shows its live timer where "Worked for" lands once it settles.
-  // Zen never folds, so it keeps only the Thinking row.
+  // Zen keeps only the Thinking row for ordinary turns.
   // Runless work folds under its prompt's key once it settles, so the live row takes that key.
   const runlessPrompt =
     activeRunId === null && runlessWorkActive
@@ -2533,7 +2606,8 @@ export function deriveThreadFeedPresentation(
     isWorking &&
     activeWorkStartedAt !== null &&
     liveRunId !== null &&
-    !compactionCommandRunIds.has(liveRunId)
+    !compactionCommandRunIds.has(liveRunId) &&
+    !maintenancePrompts.has(liveRunId)
       ? liveRunFoldRow(liveRunId, activeWorkStartedAt, resolve)
       : null;
   const agentsByRun = new Map<RunId, ReturnType<typeof mobileAgentRows>>();
@@ -2583,8 +2657,36 @@ export function deriveThreadFeedPresentation(
     liveFold !== null &&
     activeRunId !== null &&
     !sourceFeed.some((entry) => isUserMessageEntry(entry) && feedEntryRunId(entry) === activeRunId);
+  const precedingPrompt =
+    start === 0
+      ? undefined
+      : feed.findLast(
+          (entry, index) =>
+            index < start &&
+            entry.type === "message" &&
+            entry.message.role === "user" &&
+            !isSteerMessage(entry.message) &&
+            entry.message.scheduledTaskId === undefined,
+        );
+  let previousMainPromptWasMaintenance =
+    precedingPrompt?.type === "message" && precedingPrompt.message.maintenance !== undefined;
   for (let sourceIndex = 0; sourceIndex < sourceFeed.length; sourceIndex += 1) {
-    const entry = sourceFeed[sourceIndex]!;
+    let entry = sourceFeed[sourceIndex]!;
+    if (
+      entry.type === "message" &&
+      entry.message.role === "user" &&
+      !isSteerMessage(entry.message) &&
+      entry.message.scheduledTaskId === undefined
+    ) {
+      if (
+        previousMainPromptWasMaintenance &&
+        entry.message.projectedItem?.item.type === "user_message" &&
+        entry.message.projectedItem.item.freshContext
+      ) {
+        entry = { ...entry, message: { ...entry.message, suppressFreshSession: true } };
+      }
+      previousMainPromptWasMaintenance = entry.message.maintenance !== undefined;
+    }
     const feedIndex = sourceFeedIndices[sourceIndex]!;
     if (liveFold !== null && !liveFoldPlaced && feedEntryRunId(entry) === activeRunId) {
       if (isUserMessageEntry(entry)) {
@@ -2733,7 +2835,8 @@ export function deriveThreadFeedPresentation(
     activeWorkStartedAt !== null &&
     latestRun?.turnEnded !== true &&
     !replyIsStreaming &&
-    (activeRunId === null || !compactionCommandRunIds.has(activeRunId)) &&
+    (activeRunId === null ||
+      (!compactionCommandRunIds.has(activeRunId) && !maintenancePrompts.has(activeRunId))) &&
     !result.some(
       (row) =>
         row.id === LIVE_ACTIVITY_ROW_ID ||
@@ -3583,6 +3686,7 @@ export function buildThreadFeed(
                 ...(item.senderThreadId ? { senderThreadId: item.senderThreadId } : {}),
                 ...(item.linkedSender ? { linkedSender: item.linkedSender } : {}),
                 ...(item.idleCompaction ? { idleCompaction: item.idleCompaction } : {}),
+                ...(item.maintenance ? { maintenance: item.maintenance } : {}),
               }
             : {}),
           visibility: row.visibility,

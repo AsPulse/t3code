@@ -7,6 +7,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import {
+  botForThread,
   CommandId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   findProviderHandoffAtRewindBoundary,
@@ -45,6 +46,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Struct from "effect/Struct";
 import * as EffectAcpErrors from "effect-acp/errors";
 
+import { readRotationHandoff } from "../bot/BotContextRotation.ts";
 import * as ServerConfig from "../config.ts";
 import {
   CLAUDE_PROVIDER,
@@ -1911,6 +1913,20 @@ export const layer: Layer.Layer<
           }
         }
       }
+      const rotation =
+        run.freshContext === true && message.scheduledTaskId === undefined
+          ? yield* readRotationHandoff(projectionStore, projection, run.ordinal)
+          : null;
+      const rotationContext =
+        rotation === null
+          ? ""
+          : [
+              botForThread(yield* serverSettings.getSettings, input.threadId)?.contextRotation
+                ?.bootstrapPrompt,
+              rotation.summary,
+            ]
+              .filter((part) => part !== undefined && part.trim() !== "")
+              .join("\n\n");
       // The provider turn marks cancellation work delivered; restart continuations use their own text or resume natively.
       const noteContinuation = isRestartNoteContinuation(
         run,
@@ -2922,6 +2938,7 @@ export const layer: Layer.Layer<
         retryHandoff.attachments.length > 0 ||
         sideChatHandoffForThread(loadedProviderThread) !== undefined ||
         turnContext !== "" ||
+        rotationContext !== "" ||
         noteContinuation;
       // Pending context turns the resume into a prompted turn, which needs no native resume.
       if (
@@ -3219,7 +3236,7 @@ export const layer: Layer.Layer<
             ),
             ...(pendingSideChatHandoff === undefined ? [] : [pendingSideChatHandoff]),
           ];
-          const context = [delivery.context, sideChatContext, turnContext]
+          const context = [rotationContext, delivery.context, sideChatContext, turnContext]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
