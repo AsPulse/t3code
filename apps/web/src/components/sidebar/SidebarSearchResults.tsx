@@ -34,13 +34,14 @@ export const activeSearchResultIndex = (
   return isRecent ? index : Math.max(0, index);
 };
 
-export const searchResultElementId = (index: number) => `sidebar-thread-search-result-${index}`;
+export const searchResultElementId = (listId: string, index: number) => `${listId}-${index}`;
 
 const scrollRecentSearchIntoView = (node: HTMLElement | null) => {
   node?.scrollIntoView({ block: "nearest" });
 };
 
 export function SidebarRecentSearches(props: {
+  listId: string;
   queries: ReadonlyArray<string>;
   highlight: SearchHighlight;
   onHighlight: (index: number) => void;
@@ -53,7 +54,7 @@ export function SidebarRecentSearches(props: {
   const isKeyboard = useStore(props.highlight, (state) => state.isKeyboard);
   return (
     <ul
-      id="sidebar-thread-search-results"
+      id={props.listId}
       role="listbox"
       aria-label={gt`Recent searches`}
       className="flex flex-col gap-px"
@@ -69,7 +70,7 @@ export function SidebarRecentSearches(props: {
             type="button"
             role="option"
             tabIndex={-1}
-            id={searchResultElementId(index)}
+            id={searchResultElementId(props.listId, index)}
             aria-selected={activeIndex === index}
             isActive={activeIndex === index}
             ref={activeIndex === index && isKeyboard ? scrollRecentSearchIntoView : undefined}
@@ -100,6 +101,8 @@ export function SidebarThreadSearchResults({
   listRef,
   ...props
 }: {
+  listId: string;
+  active: boolean;
   listRef: RefObject<HTMLUListElement | null>;
   results: ReadonlyArray<EnvironmentThreadShell>;
   resultKeys: ReadonlyArray<string>;
@@ -123,13 +126,15 @@ export function SidebarThreadSearchResults({
   onFileDropThreads: RowProps["onFileDropThreads"];
 }) {
   const gt = useGT();
-  const highlight = useStore(props.highlight);
-  const activeIndex = activeSearchResultIndex(props.resultKeys, highlight.key, false);
-  const scrollIntoView = highlight.scrollIntoView || highlight.key === props.lostHighlightKey;
+  const highlight = useStore(props.highlight, (state) => (props.active ? state : null));
+  const activeIndex =
+    highlight === null ? -1 : activeSearchResultIndex(props.resultKeys, highlight.key, false);
+  const scrollIntoView =
+    highlight !== null && (highlight.scrollIntoView || highlight.key === props.lostHighlightKey);
   return (
     <ul
       ref={listRef}
-      id="sidebar-thread-search-results"
+      id={props.listId}
       role="listbox"
       aria-label={gt`Thread search results`}
       className="flex flex-col gap-px"
@@ -160,10 +165,10 @@ export function SidebarThreadSearchResults({
               props.providerEntriesByEnvironment.get(thread.environmentId) ?? EMPTY_PROVIDER_ENTRIES
             }
             isHighlighted={isHighlighted}
-            isKeyboardHighlighted={isHighlighted && highlight.isKeyboard}
+            isKeyboardHighlighted={isHighlighted && highlight?.isKeyboard === true}
             scrollIntoView={isHighlighted && scrollIntoView}
             isRouteActive={props.routeThreadKey === threadKey}
-            resultId={searchResultElementId(index)}
+            resultId={searchResultElementId(props.listId, index)}
             resultIndex={index}
             searchMatch={searchMatch}
             // Rows get only the queries they show, so typing does not render the others.
