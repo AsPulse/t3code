@@ -180,9 +180,13 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsThreads: [
     msg("Auto-settle"),
+    msg("Delegation"),
     msg({ context: "settings search keyword" })`new threads`,
     msg({ context: "settings search keyword" })`default workspace`,
     msg({ context: "settings search keyword" })`default permissions`,
+    msg({ context: "settings search keyword" })`delegation`,
+    msg({ context: "settings search keyword" })`delegate permissions`,
+    msg({ context: "settings search keyword" })`subagent`,
     msg({ context: "settings search keyword" })`access`,
     msg({ context: "settings search keyword" })`response streaming`,
     msg({ context: "settings search keyword" })`preview browser`,
