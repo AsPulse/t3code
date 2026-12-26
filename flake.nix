@@ -3,12 +3,15 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # Playwright の Chromium revision を維持しながら engines.node に追従する。
+    nodepkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
   outputs =
     {
       nixpkgs,
+      nodepkgs,
       flake-utils,
       ...
     }:
@@ -16,6 +19,7 @@
       system:
       let
         pkgs = import nixpkgs { inherit system; };
+        nodejs = (import nodepkgs { inherit system; }).nodejs_26;
 
         # nix-direnv は flake.nix と flake.lock の変更だけを監視するので、ピン留めはここに置く。
         pins = {
@@ -103,7 +107,7 @@
           name = "vp";
           runtimeInputs = [
             pkgs.coreutils
-            pkgs.nodejs_26
+            nodejs
             pkgs.patchelf
             pnpm
           ];
@@ -164,7 +168,7 @@
           withFfmpeg = false;
         };
 
-        nodePackages = [ pkgs.nodejs_26 pnpm vp ];
+        nodePackages = [ nodejs pnpm vp ];
         nodeEnv = {
           # packageManager との差異で未 patch の pnpm ネイティブバイナリを自動ダウンロードするのを防ぐ。
           npm_config_manage_package_manager_versions = "false";
