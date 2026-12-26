@@ -12,6 +12,7 @@ import IconUserExclamation from "@tabler/icons-react-native/IconUserExclamation"
 import { SymbolView as ExpoSymbolView } from "expo-symbols";
 import { withUniwind } from "uniwind";
 import type { AppSymbolViewProps } from "./AppSymbol.android";
+import { renderAppSymbolSvg } from "./AppSymbolSvg";
 
 export type { SFSymbol } from "expo-symbols";
 export type { AppSymbolName, AppSymbolViewProps } from "./AppSymbol.android";
@@ -31,6 +32,9 @@ const CUSTOM_ICONS = {
 };
 
 function AppSymbolView(props: AppSymbolViewProps) {
+  if (typeof props.name === "object" && "lucideSvg" in props.name) {
+    return renderAppSymbolSvg(props.name.lucideSvg, props);
+  }
   const name = typeof props.name === "string" ? props.name : props.name.ios;
   const CustomIcon = CUSTOM_ICONS[name as keyof typeof CUSTOM_ICONS];
   if (CustomIcon) {
