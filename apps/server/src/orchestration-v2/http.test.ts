@@ -1,3 +1,4 @@
+import { BOT_TASK_TAG } from "@t3tools/contracts/botWorkspace";
 import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
 import {
   AuthSessionId,
@@ -191,6 +192,7 @@ const serveOrchestrationHttp = (
     });
     const routes = HttpApiBuilder.layer(TranscriptTestApi).pipe(
       Layer.provide(OrchestrationHttp.layer),
+      Layer.provide(ServerSettings.layerTest({})),
       Layer.provide(
         Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
           getEnvironmentId: Effect.succeed(environmentId),
@@ -502,6 +504,7 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
             lineage: { ...thread.lineage, rootThreadId: id },
             settledOverride: "settled" as const,
             settledAt: DateTime.makeUnsafe(Date.UTC(2026, 8, 1 + index)),
+            ...(index === 0 ? { tags: [BOT_TASK_TAG] } : {}),
           },
         };
       }),
@@ -528,7 +531,9 @@ it.effect("leaves older settled threads out of the HTTP shell only when asked", 
     expect(cut.threads.map((row) => row.id).toSorted()).toEqual(
       [thread.id, ...Array.from({ length: 25 }, (_, index) => `settled-${index + 1}`)].toSorted(),
     );
-    expect(cut.olderSettled?.counts).toEqual([{ projectId: thread.projectId, count: 1 }]);
+    expect(cut.olderSettled?.counts).toEqual([
+      { projectId: thread.projectId, count: 1, spaces: { work: 0, bots: 1 } },
+    ]);
 
     // A client that holds rows the socket can replay from keeps them; any other cursor reloads.
     expect(full.projectIdentities).toBeTypeOf("string");

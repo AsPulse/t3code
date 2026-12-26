@@ -250,6 +250,7 @@ const makeLayerServices = (provider: ProviderDriverKind) => {
   );
   return Layer.mergeAll(
     layerManagement,
+    layerSettings,
     layerProjectService,
     layerEnrichment,
     layerRuntime,

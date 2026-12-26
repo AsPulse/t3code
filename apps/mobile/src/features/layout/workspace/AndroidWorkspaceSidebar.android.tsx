@@ -2,7 +2,7 @@ import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePref
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
 import { NAVIGATION_TAB_ORDER } from "./navigation-tab-order";
-import { workspaceUsesColumns } from "./workspace-tabs-state";
+import { isThreadListTab, workspaceUsesColumns } from "./workspace-tabs-state";
 import { useNavigationState } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAndroidControlSizing } from "../../../components/ui/useAndroidControlSizing";
@@ -52,8 +52,8 @@ export function AndroidWorkspaceSidebar() {
           tabs={NAVIGATION_TAB_ORDER}
           selected={selectedTab}
           renderTab={(tab) =>
-            tab === "threads" ? (
-              <WorkspaceThreadSidebar />
+            isThreadListTab(tab) ? (
+              <WorkspaceThreadSidebar space={tab === "bots" ? "bots" : "work"} />
             ) : tab === "usage" || tab === "workflows" ? (
               <View className="flex-1 bg-screen" />
             ) : tab === "issues" ? (

@@ -1,4 +1,5 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { workProjects } from "@t3tools/client-runtime/state/bot-workspace";
 import {
   projectHasReadyProvider,
   resolveNewThreadProject,
@@ -10,6 +11,7 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { botWorkspaceIndexAtom } from "../state/botWorkspace";
 import { readProject, readProjects } from "../state/entities";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
@@ -17,11 +19,13 @@ import { readEnvironmentScope } from "../state/session";
 
 /** Where a new thread opens when the user named `project` but not a machine. */
 export function readNewThreadProject(project: EnvironmentProject): EnvironmentProject {
+  const botIndex = appAtomRegistry.get(botWorkspaceIndexAtom);
+  if (botIndex.projects.get(project.environmentId)?.has(project.id)) return project;
   const configs = appAtomRegistry.get(environmentServerConfigsAtom);
   const connectedIds = appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom);
   return resolveNewThreadProject({
     project,
-    projects: readProjects(),
+    projects: workProjects(botIndex, readProjects()),
     settings: selectProjectGroupingSettings(getClientSettings()),
     hasReadyProvider: ({ environmentId, id }) =>
       projectHasReadyProvider(

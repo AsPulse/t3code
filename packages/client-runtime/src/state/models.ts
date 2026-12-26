@@ -282,6 +282,7 @@ export interface EnvironmentThreadShell {
   readonly opens?: import("@t3tools/contracts/orchestrationV2").OrchestrationV2ThreadOpens | null;
   readonly titleRegeneration?: { readonly requestId: string; readonly startedAt: string } | null;
   readonly deletedAt: string | null;
+  readonly tags?: readonly string[];
   readonly source: OrchestrationV2ThreadShell;
 }
 
@@ -469,6 +470,7 @@ export function presentThreadShell(
             startedAt: iso(thread.titleRegeneration.startedAt),
           },
     deletedAt: nullableIso(thread.deletedAt),
+    ...(thread.tags === undefined ? {} : { tags: thread.tags }),
     source: thread,
   };
 }

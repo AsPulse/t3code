@@ -54,6 +54,10 @@ vi.mock("../../../connection/catalog", () => ({
   environmentCatalog: { catalogValueAtom: { isReady: false } },
 }));
 vi.mock("../../../state/presentation", () => ({ environmentPresentations: {} }));
+vi.mock("../../../state/botWorkspace", async () => {
+  const { buildBotWorkspaceIndex } = await import("@t3tools/client-runtime/state/bot-workspace");
+  return { botWorkspaceIndexAtom: buildBotWorkspaceIndex([], null) };
+});
 vi.mock("../../../state/atom-registry", () => ({
   appAtomRegistry: { get: (atom: unknown) => atom },
 }));
