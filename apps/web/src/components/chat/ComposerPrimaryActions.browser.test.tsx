@@ -2,6 +2,7 @@ import "~/index.css";
 
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 
 vi.mock("~/hooks/useSettings", () => ({
@@ -172,6 +173,68 @@ it("keeps a pending stop when the run id clears and resets it for a different ru
   expect(screen.getByRole("button", { name: "Stopping", exact: true }).element()).toBeDisabled();
   await screen.rerender(<ComposerPrimaryActions {...props} runId="second" />);
   expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
+});
+
+it("submits a right-click follow-up after the turn ends, but never from another draft", async () => {
+  const props = setup();
+  const onSubmitFollowUp = vi.fn();
+  const view = (overrides: Partial<ComponentProps<typeof ComposerPrimaryActions>> = {}) => (
+    <ComposerPrimaryActions
+      {...props}
+      draftKey="first"
+      hasSendableContent
+      onSubmitFollowUp={onSubmitFollowUp}
+      {...overrides}
+    />
+  );
+  await using screen = await render(view());
+  const rightClick = (name: string) =>
+    screen
+      .getByRole("button", { name, exact: true })
+      .element()
+      .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }));
+  const queue = page.getByRole("menuitem", { name: "Queue message" });
+  expect(rightClick("Steer message")).toBe(false);
+  await queue.click();
+  expect(onSubmitFollowUp).toHaveBeenCalledExactlyOnceWith("queue");
+
+  await screen.rerender(view({ followUpBehavior: "queue" }));
+  expect(rightClick("Queue message")).toBe(false);
+  const steer = page.getByRole("menuitem", { name: "Steer message" });
+  await steer.click();
+  expect(onSubmitFollowUp).toHaveBeenLastCalledWith("steer");
+
+  expect(rightClick("Queue message")).toBe(false);
+  await expect.element(queue).toBeVisible();
+  await screen.rerender(view({ draftKey: "second" }));
+  await steer.click();
+  expect(onSubmitFollowUp).toHaveBeenCalledTimes(2);
+
+  await screen.rerender(view());
+  expect(rightClick("Steer message")).toBe(false);
+  await expect.element(queue).toBeVisible();
+  await screen.rerender(view({ isEditingQueuedMessage: true }));
+  await queue.click();
+  expect(onSubmitFollowUp).toHaveBeenCalledTimes(2);
+
+  await screen.rerender(view());
+  expect(rightClick("Steer message")).toBe(false);
+  await expect.element(queue).toBeVisible();
+  await screen.rerender(
+    view({ isRunning: false, canInterrupt: false, compactBeforeSendTokens: 200_000 }),
+  );
+  await queue.click();
+  expect(onSubmitFollowUp).toHaveBeenCalledTimes(3);
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+
+  await screen.rerender(view({ canSteer: false }));
+  expect(rightClick("Queue message")).toBe(true);
+  await screen.rerender(view({ isRunning: false, canInterrupt: false }));
+  expect(rightClick("Submit message")).toBe(true);
+  await screen.rerender(view({ isSendBusy: true }));
+  expect(rightClick("Submitting message")).toBe(true);
+  await screen.rerender(view({ hasSendableContent: false }));
+  expect(rightClick("Stop generation")).toBe(true);
 });
 
 it("swaps the collapsed composer's send button for Stop while a turn can be stopped", async () => {

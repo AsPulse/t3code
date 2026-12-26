@@ -744,6 +744,31 @@ it("Enter on an empty prompt resumes an interrupted thread", async () => {
   );
 });
 
+it("sends a right-click follow-up from the expanded phone composer", async () => {
+  const history = threadWithHistory("follow-up", 1);
+  const run = { ...history.runs[0]!, status: "running" as const, completedAt: null };
+  const thread = { ...history, runs: [run] };
+  using _environment = installFakeEnvironment([thread], { acceptCommands: true });
+  await page.viewport(390, 844);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByRole("button", { name: "Stop generation" })).toBeVisible();
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.keyboard("follow up");
+  const send = page.getByRole("button", { name: /^(Queue|Steer) message$/ });
+  await send.click({ button: "right" });
+  const queue = page.getByRole("menuitem", { name: "Queue message" });
+  await expect.element(queue).toBeVisible();
+  await queue.click();
+  await vi.waitFor(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({
+        type: "message.dispatch",
+        dispatchMode: { type: "queue_after_active" },
+      }),
+    ),
+  );
+});
+
 it("Escape in the empty composer shows Stop as Stopping, like a click", async () => {
   const history = threadWithHistory("stopping", 1);
   const runningRun = { ...history.runs[0]!, status: "running" as const, completedAt: null };
