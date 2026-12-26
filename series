@@ -5,10 +5,10 @@
 # carry/backport-39362 v0.1.14 で upstream に入ったため外した（#39362 / bddcfb717c が v0.1.14 に含まれ、carry はその同一の cherry-pick）
 carry/delegate-runtime-mode-override delegate_task の runtime mode を provider instance / model ごとの設定で上書きする
 carry/fork-release     aspulse-v* タグの push で Linux x64 CLI tarball をビルドし Release に載せる
-carry/telemetry-off-skips-identity-read テレメトリ無効時は識別子のために anonymous ID ファイルや T3 Connect のリンク済みユーザー ID を読まない
+# carry/telemetry-off-skips-identity-read v0.1.18 で upstream に入ったため外した（#56412 / bb67dbd237b。T3CODE_TELEMETRY_ENABLED=false で起動すればテレメトリのために識別子を読まない。起動中に Off へ切り替えた瞬間の読み取りだけは残る）
 carry/send-button-context-menu-queue 実行中のターンで送信ボタンを右クリックすると Queue / Steer を選べるメニューを出す
 # carry/bot-workspace-sidebar carry/bots に統合
-carry/nested-subagents-in-lineage Lineage パネルで子孫サブエージェントを入れ子表示する（v0.1.16 から upstream #49751 の子孫取得処理を利用）
+carry/nested-subagents-in-lineage Lineage パネルで子孫サブエージェントを入れ子表示する（v0.1.16 から upstream #49751 の子孫取得処理を利用。v0.1.18 から family はサブエージェントのあるスレッドだけでマウント）
 # carry/bot-tasks-wakeup carry/bots に統合
 # carry/bot-context-rotation carry/bots に統合
 carry/bots             Bot Workspace・Work/Bots 2 モードサイドバー（横スクロールで切替）・Bot 管理 MCP・Bot タスク自動タグと完了ウェイク・汎用コンテキストローテーション（bot-workspace-sidebar / bot-tasks-wakeup / bot-context-rotation を統合）・モバイル Bots タブ・プロジェクトの bootstrap コマンド
