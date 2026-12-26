@@ -1,4 +1,5 @@
 import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
+import type { PreviewStreamExtension } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
@@ -54,6 +55,11 @@ interface Props {
   profileLabel: ReactNode;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
+  extensions?: {
+    readonly items: readonly PreviewStreamExtension[];
+    readonly onAction: (id: string) => void;
+    readonly disabled: boolean;
+  };
 }
 
 const MenuTriggerButton = () => {
@@ -62,6 +68,7 @@ const MenuTriggerButton = () => {
     <SharedTooltipTrigger
       render={
         <MenuTrigger
+          data-extension-popup-anchor=""
           render={
             <Button variant="ghost" size="icon-xs" type="button" aria-label={gt`Preview menu`} />
           }
@@ -89,6 +96,7 @@ export function PreviewMoreMenu({
   profileLabel,
   findShortcutLabel,
   move,
+  extensions,
 }: Props) {
   const gt = useGT();
   const m = useMessages();
@@ -97,7 +105,7 @@ export function PreviewMoreMenu({
   return (
     <Menu>
       <MenuTriggerButton />
-      <MenuPopup align="end" sideOffset={6}>
+      <MenuPopup align="end" sideOffset={6} data-extension-popup-anchor="">
         {actions.find ? (
           <MenuItem onClick={actions.find} disabled={disabled}>
             <T>Find on page</T>
@@ -120,6 +128,20 @@ export function PreviewMoreMenu({
           </MenuItem>
         ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
+        {extensions && extensions.items.length > 0 ? (
+          <MenuSub>
+            <MenuSubTrigger disabled={disabled || extensions.disabled}>
+              <T>Extensions</T>
+            </MenuSubTrigger>
+            <MenuSubPopup data-extension-popup-anchor="">
+              {extensions.items.map(({ id, name }) => (
+                <MenuItem key={id} onClick={() => extensions.onAction(id)}>
+                  {name}
+                </MenuItem>
+              ))}
+            </MenuSubPopup>
+          </MenuSub>
+        ) : null}
         <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
           {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
         </MenuItem>

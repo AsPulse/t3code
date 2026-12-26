@@ -177,17 +177,22 @@ export type PointerReporter = (
   point: { readonly x: number; readonly y: number },
   phase: "move" | "click",
 ) => Promise<void>;
+type ActionOptions = { readonly signal?: AbortSignal };
+
 const noPointer: PointerReporter = async () => {};
 
 // Locator.scrollIntoViewIfNeeded resolves its node once and fails when the page replaces it; the
 // input actions after it re-resolve, so the scroll does too, within the same timeout.
 const DETACHED = /^locator\.scrollIntoViewIfNeeded: Element is not attached to the DOM(?:\n|$)/;
 
-const scrollIntoView = async (locator: Locator, timeout: number) => {
+const scrollIntoView = async (locator: Locator, timeout: number, action: ActionOptions) => {
   const deadline = Date.now() + timeout;
   for (;;) {
     try {
-      return await locator.scrollIntoViewIfNeeded({ timeout: Math.max(1, deadline - Date.now()) });
+      return await locator.scrollIntoViewIfNeeded({
+        ...action,
+        timeout: Math.max(1, deadline - Date.now()),
+      });
     } catch (cause) {
       if (!(cause instanceof Error && DETACHED.test(cause.message)) || Date.now() >= deadline) {
         throw cause;
@@ -201,10 +206,11 @@ const targetPoint = async (
   locator: Locator | null,
   input: { readonly x?: number | undefined; readonly y?: number | undefined },
   timeout: () => number,
+  action: ActionOptions,
 ) => {
   if (locator === null) return { x: input.x ?? 0, y: input.y ?? 0 };
-  await scrollIntoView(locator, timeout());
-  const box = await locator.boundingBox({ timeout: timeout() });
+  await scrollIntoView(locator, timeout(), action);
+  const box = await locator.boundingBox({ ...action, timeout: timeout() });
   if (box) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const viewport = page.viewportSize();
   return { x: (viewport?.width ?? 0) / 2, y: (viewport?.height ?? 0) / 2 };
@@ -797,6 +803,7 @@ const shrinkPng = (cdp: CDPSession, png: string, scale: number) => {
 };
 
 type SnapshotInput = {
+  readonly assertAccess?: () => void;
   readonly page: Page;
   readonly cdp: CDPSession;
   /** Headless pages render at the scale the server set; a desktop page at its display's. */
@@ -832,6 +839,7 @@ const capture = async (
 ) => {
   const { running } = stages;
   const track = async <A>(stage: SnapshotStage, operation: () => Promise<A>) => {
+    input.assertAccess?.();
     running.set(stage, (running.get(stage) ?? 0) + 1);
     try {
       const result = await operation();
@@ -995,13 +1003,14 @@ export const click = async (
   page: Page,
   input: PreviewAutomationClickInput,
   pointer: PointerReporter = noPointer,
+  action: ActionOptions = {},
 ): Promise<{ readonly x: number; readonly y: number }> => {
   // One deadline across steps keeps the reply inside the broker's grace; Playwright reads 0 as none.
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
   try {
-    return await clickTarget(page, locator, input, remaining, pointer);
+    return await clickTarget(page, locator, input, remaining, pointer, action);
   } catch (cause) {
     throw locator === null ? cause : await namedTargetTimeout("click", locator, cause);
   }
@@ -1041,14 +1050,16 @@ const clickTarget = async (
   input: PreviewAutomationClickInput,
   timeout: () => number,
   pointer: PointerReporter,
+  action: ActionOptions,
 ) => {
-  const point = await targetPoint(page, locator, input, timeout);
+  const point = await targetPoint(page, locator, input, timeout, action);
   await pointer(point, "click");
+  action.signal?.throwIfAborted();
   const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
   const clicked =
     locator === null
       ? page.mouse.click(point.x, point.y, options)
-      : locator.click({ ...options, timeout: timeout() });
+      : locator.click({ ...options, ...action, timeout: timeout() });
   await orDialog(page, clicked, Function.constVoid);
   return point;
 };
@@ -1158,7 +1169,13 @@ type FrameSelection = {
 // the parent document's activeElement onto the <iframe>; focusing the frame chain top-down keeps
 // main-frame focus aligned so CDP key routing reaches the child frame. Focusing an <iframe> resets
 // the element focused inside it, so a frame already focused is left alone and the rest restored.
-const focusFrameChain = async (page: Page, frame: Frame, remaining: () => number) => {
+const focusFrameChain = async (
+  page: Page,
+  frame: Frame,
+  remaining: () => number,
+  action: ActionOptions,
+) => {
+  action.signal?.throwIfAborted();
   const chain: Array<Frame> = [];
   for (let current: Frame | null = frame; current && current !== page.mainFrame();) {
     chain.push(current);
@@ -1182,6 +1199,7 @@ const focusFrameChain = async (page: Page, frame: Frame, remaining: () => number
   let moved = false;
   for (const child of chain) {
     await using frameElement = await pageAnswer(child.frameElement(), remaining());
+    action.signal?.throwIfAborted();
     const focused = await pageAnswer(
       frameElement.evaluate((element) => {
         const target = element as unknown as {
@@ -1244,13 +1262,13 @@ const focusedChildFrame = async (page: Page, remaining: () => number) => {
   return focused.find((frame) => !focused.some((other) => other.parentFrame() === frame)) ?? null;
 };
 
-const focusedTextTarget = async (page: Page, remaining: () => number) => {
+const focusedTextTarget = async (page: Page, remaining: () => number, action: ActionOptions) => {
   const main = await pageAnswer(page.evaluateHandle(textTarget, null), remaining());
   if (main.asElement() || page.frames().length === 1) return main;
   await main.dispose().catch(Function.constVoid);
   const frame = await focusedChildFrame(page, remaining);
   if (frame === null) return null;
-  await focusFrameChain(page, frame, remaining);
+  await focusFrameChain(page, frame, remaining, action);
   return await pageAnswer(frame.evaluateHandle(textTarget, null), remaining());
 };
 
@@ -1326,7 +1344,11 @@ const guardTyping = (target: FocusCandidate | null, timeout: number) => {
   };
 };
 
-export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
+export const type = async (
+  page: Page,
+  input: PreviewAutomationTypeInput,
+  action: ActionOptions = {},
+) => {
   // One deadline across steps keeps the reply inside the broker's grace; Playwright reads 0 as none.
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
@@ -1336,8 +1358,11 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
   await using field =
     locator === null
       ? // A `*:focus` locator needs Playwright's utility world, which some desktop tabs never get.
-        await focusedTextTarget(page, remaining)
-      : await pageAnswer(locator.evaluateHandle(textTarget, input.clear, { timeout }), timeout);
+        await focusedTextTarget(page, remaining, action)
+      : await pageAnswer(
+          locator.evaluateHandle(textTarget, input.clear, { ...action, timeout }),
+          timeout,
+        );
   const element = field?.asElement() ?? null;
   if (!field || !element) {
     throw new ServerBrowserOperationError({
@@ -1348,8 +1373,9 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
   if (locator !== null) {
     const ownerFrame = await pageAnswer(element.ownerFrame(), remaining());
     if (ownerFrame && ownerFrame !== page.mainFrame()) {
-      await focusFrameChain(page, ownerFrame, remaining);
+      await focusFrameChain(page, ownerFrame, remaining, action);
       if (!input.clear) {
+        action.signal?.throwIfAborted();
         await pageAnswer(element.focus(), remaining());
       }
     }
@@ -1368,7 +1394,7 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
       remaining(),
     );
     if (valueOnly) {
-      await element.fill(input.text, { timeout: remaining() });
+      await element.fill(input.text, { ...action, timeout: remaining() });
       return;
     }
   }
@@ -1406,13 +1432,14 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
       guard.evaluate((g) => g.ready()),
       remaining(),
     );
+    action.signal?.throwIfAborted();
     if (!ready) throw lostFocus();
   };
 
   const stop = () => guard.evaluate((g) => g.stop());
   try {
     if (input.clear && locator !== null) {
-      await element.fill("", { timeout: remaining() });
+      await element.fill("", { ...action, timeout: remaining() });
     } else if (input.clear) {
       await requireFocus();
       await page.keyboard.press("ControlOrMeta+A");
@@ -1425,6 +1452,7 @@ export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
       // A document cannot intercept events routed to a different frame.
       if (sent === 0 || page.frames().length > 1) await requireFocus();
       else checkDeadline();
+      action.signal?.throwIfAborted();
       if (interrupted) throw lostFocus();
       if (key[0] === "\r" || key[0] === "\n") await page.keyboard.insertText(key);
       else await page.keyboard.type(key);
@@ -1442,17 +1470,19 @@ export const hover = async (
   page: Page,
   input: PreviewAutomationHoverInput,
   pointer: PointerReporter = noPointer,
+  action: ActionOptions = {},
 ) => {
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
   try {
-    await pointer(await targetPoint(page, locator, input, remaining), "move");
+    await pointer(await targetPoint(page, locator, input, remaining, action), "move");
+    action.signal?.throwIfAborted();
     if (locator === null) {
       await page.mouse.move(input.x ?? 0, input.y ?? 0);
       return;
     }
-    await locator.hover({ timeout: remaining() });
+    await locator.hover({ ...action, timeout: remaining() });
   } catch (cause) {
     throw locator === null ? cause : await namedTargetTimeout("hover", locator, cause);
   }
@@ -1461,6 +1491,7 @@ export const hover = async (
 export const select = async (
   page: Page,
   input: PreviewAutomationSelectInput,
+  action: ActionOptions = {},
 ): Promise<PreviewAutomationSelectResult> => {
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const remaining = () => Math.max(1, deadline - Date.now());
@@ -1475,7 +1506,7 @@ export const select = async (
           )
         : null,
     undefined,
-    { timeout: remaining() },
+    { ...action, timeout: remaining() },
   );
   if (options === null)
     throw new ServerBrowserOperationError({
@@ -1498,7 +1529,7 @@ export const select = async (
       resolved.length === choices.length
         ? resolved
         : choices.map((choice, index) => choice?.value ?? input.values[index]!),
-      { timeout: remaining() },
+      { ...action, timeout: remaining() },
     ),
   };
 };
@@ -1507,28 +1538,36 @@ export const drag = async (
   page: Page,
   input: PreviewAutomationDragInput,
   pointer: PointerReporter = noPointer,
+  action: ActionOptions = {},
 ) => {
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const remaining = () => Math.max(1, deadline - Date.now());
   const source = targetLocator(page, { locator: input.source })!;
   const target = targetLocator(page, { locator: input.target })!;
-  await pointer(await targetPoint(page, source, {}, remaining), "move");
+  await pointer(await targetPoint(page, source, {}, remaining, action), "move");
   // Observe drag rejection immediately; an unhandled rejection during cursor movement exits the server.
   // Chromium delivers a single move before dragstart; steps give the page mousemoves during the drag.
-  const dragFailure = source.dragTo(target, { timeout: remaining(), steps: 5 }).then(
+  const dragFailure = source.dragTo(target, { ...action, timeout: remaining(), steps: 5 }).then(
     () => null,
     (error: unknown) => ({ error }),
   );
-  const end = await target.boundingBox({ timeout: remaining() }).catch(() => null);
+  const end = await target.boundingBox({ ...action, timeout: remaining() }).catch(() => null);
   if (end) await pointer({ x: end.x + end.width / 2, y: end.y + end.height / 2 }, "move");
   const failure = await dragFailure;
   if (failure) throw failure.error;
 };
 
-export const setInputFiles = async (page: Page, input: PreviewAutomationUploadInput) => {
+export const setInputFiles = async (
+  page: Page,
+  input: PreviewAutomationUploadInput,
+  action: ActionOptions = {},
+) => {
   const locator = targetLocator(page, input);
   if (locator === null) return false;
-  await locator.setInputFiles([...input.paths], { timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  await locator.setInputFiles([...input.paths], {
+    ...action,
+    timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+  });
   return true;
 };
 
@@ -1536,12 +1575,13 @@ export const press = async (
   page: Page,
   input: PreviewAutomationPressInput,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  action: ActionOptions = {},
 ) => {
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
   if (page.frames().length > 1 && !holdsFocus(await activeTagName(page.mainFrame(), remaining))) {
     const frame = await focusedChildFrame(page, remaining);
-    if (frame !== null) await focusFrameChain(page, frame, remaining);
+    if (frame !== null) await focusFrameChain(page, frame, remaining, action);
   }
   if (Date.now() >= deadline) {
     const reason = "The page did not say in time where the focus is, so the key was not pressed.";
@@ -1551,10 +1591,17 @@ export const press = async (
       detail: { reason },
     });
   }
+  action.signal?.throwIfAborted();
   await page.keyboard.press([...(input.modifiers ?? []), input.key].join("+"));
 };
 
-export const scroll = async (page: Page, input: PreviewAutomationScrollInput, timeout: number) => {
+export const scroll = async (
+  page: Page,
+  input: PreviewAutomationScrollInput,
+  timeout: number,
+  action: ActionOptions = {},
+) => {
+  action.signal?.throwIfAborted();
   const delta = [input.deltaX ?? 0, input.deltaY ?? 0] as const;
   const locator = targetLocator(page, input);
   if (locator === null) {
@@ -1562,7 +1609,10 @@ export const scroll = async (page: Page, input: PreviewAutomationScrollInput, ti
     await page.evaluate(`scrollBy(${delta[0]}, ${delta[1]})`);
     return;
   }
-  await locator.evaluate((element, [x, y]) => element.scrollBy(x, y), delta, { timeout });
+  await locator.evaluate((element, [x, y]) => element.scrollBy(x, y), delta, {
+    ...action,
+    timeout,
+  });
 };
 
 const UNRESPONSIVE_SCRIPT_PROBE_MS = 1_000;
@@ -1571,7 +1621,11 @@ const UNRESPONSIVE_SCRIPT_PROBE_MS = 1_000;
  * A same-site navigation reuses the renderer, so it never commits while a page script holds it.
  * Call before starting the navigation: Chrome does not deliver a terminate once one is pending.
  */
-export const stopUnresponsiveScript = async (cdp: CDPSession, budgetMs = Infinity) => {
+export const stopUnresponsiveScript = async (
+  cdp: CDPSession,
+  budgetMs = Infinity,
+  assertAccess?: () => void,
+) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const answered = cdp.send("Runtime.evaluate", { expression: "0" }).then(
     () => true,
@@ -1582,7 +1636,10 @@ export const stopUnresponsiveScript = async (cdp: CDPSession, budgetMs = Infinit
   });
   const responsive = await Promise.race([answered, expired]).finally(() => clearTimeout(timer));
   // Not awaited: a renderer blocked on something other than script may never acknowledge it.
-  if (!responsive) void cdp.send("Runtime.terminateExecution").catch(Function.constVoid);
+  if (!responsive) {
+    assertAccess?.();
+    void cdp.send("Runtime.terminateExecution").catch(Function.constVoid);
+  }
 };
 
 /** Terminate expired page scripts so a hung expression cannot block the tab's control queue. */
@@ -1591,6 +1648,7 @@ export const evaluate = async (
   cdp: CDPSession,
   input: PreviewAutomationEvaluateInput,
   timeoutMs: number,
+  assertAccess?: () => void,
 ) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let abandoned = false;
@@ -1598,6 +1656,12 @@ export const evaluate = async (
     timer = setTimeout(() => {
       abandoned = true;
       // Stops a busy script; an awaited promise is abandoned and settles unread.
+      try {
+        assertAccess?.();
+      } catch (cause) {
+        reject(cause);
+        return;
+      }
       void cdp.send("Runtime.terminateExecution").catch(Function.constVoid);
       reject(
         new ServerBrowserOperationError({
@@ -1613,6 +1677,7 @@ export const evaluate = async (
     returnByValue: true,
   };
   const runEvaluation = async (options: typeof params & { replMode?: true }) => {
+    assertAccess?.();
     const response = await cdp.send("Runtime.evaluate", options);
     // Chromium can return handles for thrown objects even with returnByValue.
     // Release them on arrival, including replies that arrive after the deadline.
@@ -1703,7 +1768,11 @@ const showsText = async (page: Page, text: string) => {
   return found.includes(true);
 };
 
-export const waitFor = async (page: Page, input: PreviewAutomationWaitForInput) => {
+export const waitFor = async (
+  page: Page,
+  input: PreviewAutomationWaitForInput,
+  assertAccess?: () => void,
+) => {
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const locator = targetLocator(page, input);
   const { text, urlIncludes } = input;
@@ -1729,6 +1798,7 @@ export const waitFor = async (page: Page, input: PreviewAutomationWaitForInput) 
   });
   try {
     for (;;) {
+      assertAccess?.();
       const results = await Promise.race([Promise.all(checks.map((check) => check())), expired]);
       if (results.every(Boolean)) return;
       await Promise.race([new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS)), expired]);
