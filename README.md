@@ -215,6 +215,8 @@ curl -fsSL https://raw.githubusercontent.com/AsPulse/t3code/meta/scripts/build-m
 - Launch check は省きます。起動すると普段使っている T3 Code とユーザーデータや単一インスタンスのロックを共有するためです
 - fork の CLI では `t3 update` も画面からのサーバー更新も使いません。upstream の版に置き換わり、パッチが消えます
 
+Intel Mac 向けの DMG は、同じ Apple Silicon Mac で `--x64` を付けてクロスビルドします。`--install` とは併用できないので、できた DMG を Intel Mac にコピーしてインストールします。Rosetta がない Mac ではサーバーのコンパイルキャッシュを同梱しないため、初回起動が少し遅くなります。
+
 Mac にインストールするには `--install` を付けます。起動中の T3 Code があれば終了を待ちます。古いアプリを `~/Library/Caches/t3code-fork-build/backups/` に日時付きの zip で退避し、DMG のアプリを `/Applications/T3 Code (Beta).app` にコピーします。コピーしたアプリの隔離属性も取り除きます。
 
 元に戻すには、T3 Code を終了し、`/Applications` にある新しいアプリをゴミ箱に移します。次に、`<zip>` を退避した zip のパスに置き換えて展開します。

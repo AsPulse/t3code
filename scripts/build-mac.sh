@@ -83,10 +83,17 @@ prepare_node() (
   tar -xzf "$archive" -C "$node_dir" --strip-components=1
 )
 
+prepare_x64_cargo() {
+  local rustup
+  rustup="$(nix shell nixpkgs#rustup -c which rustup)"
+  "$rustup" toolchain install stable --profile minimal --no-self-update --target x86_64-apple-darwin >&2
+  "$rustup" which --toolchain stable cargo
+}
+
 main() {
-  local tag="${1:-}" version upload=false install=false
+  local tag="${1:-}" version upload=false install=false arch=arm64
   if [[ ! "$tag" =~ ^aspulse-v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9]+)?$ ]]; then
-    printf 'Usage: build-mac.sh <aspulse-vX.Y.Z[-N]> [--upload] [--install]\n' >&2
+    printf 'Usage: build-mac.sh <aspulse-vX.Y.Z[-N]> [--x64] [--upload] [--install]\n' >&2
     return 2
   fi
   version="${BASH_REMATCH[1]}"
@@ -95,6 +102,7 @@ main() {
     case "$1" in
       --upload) upload=true ;;
       --install) install=true ;;
+      --x64) arch=x64 ;;
       *) printf 'Unknown option: %s\n' "$1" >&2; return 2 ;;
     esac
     shift
@@ -102,6 +110,10 @@ main() {
   if [[ "$(uname -s)-$(uname -m)" != Darwin-arm64 ]]; then
     printf 'An Apple Silicon Mac is required.\n' >&2
     return 1
+  fi
+  if $install && [[ "$arch" == x64 ]]; then
+    printf '%s\n' '--install cannot be combined with --x64; copy the DMG to the Intel Mac.' >&2
+    return 2
   fi
   if ! command -v nix > /dev/null; then
     export PATH="/nix/var/nix/profiles/default/bin:$PATH"
@@ -126,7 +138,7 @@ main() {
   done
   unset T3CODE_DESKTOP_UPDATE_REPOSITORY GITHUB_REPOSITORY T3CODE_DESKTOP_MOCK_UPDATES
 
-  export CARGO_HOME="$cache_dir/cargo"
+  export CARGO_HOME="$cache_dir/cargo" RUSTUP_HOME="$cache_dir/rustup"
   export ELECTRON_BUILDER_CACHE="$cache_dir/electron-builder"
   export NPM_CONFIG_CACHE="$cache_dir/npm"
   export pnpm_config_store_dir="$cache_dir/pnpm/store" pnpm_config_cache_dir="$cache_dir/pnpm/cache"
@@ -155,10 +167,20 @@ main() {
 
   node scripts/update-release-package-versions.ts "$version"
   time vp run build:desktop:bundle
+  local cargo rust_target=aarch64-apple-darwin
+  cargo="$(command -v cargo)"
+  if [[ "$arch" == x64 ]]; then
+    # nixpkgs' rustc has no x86_64-apple-darwin standard library.
+    cargo="$(prepare_x64_cargo)"
+    rust_target=x86_64-apple-darwin
+  fi
   # A Nix cc wrapper on PATH cannot find the SDK's libiconv; Apple's clang can.
-  time CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/bin/clang cargo build --locked --release \
-    --manifest-path native/resource-monitor/Cargo.toml --target aarch64-apple-darwin
-  rm -rf -- release
+  time PATH="$(dirname "$cargo"):$PATH" \
+    CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/bin/clang \
+    CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER=/usr/bin/clang \
+    "$cargo" build --locked --release \
+    --manifest-path native/resource-monitor/Cargo.toml --target "$rust_target"
+  rm -f -- release/T3-Code-*-"$arch".*
   (
     trap 'git restore -- scripts/prepare-server-compile-cache.cjs' EXIT
     unset CSC_NAME
@@ -168,7 +190,12 @@ main() {
 
 const prepareCompileCache = module.exports;
 module.exports = async (context) => {
-  await prepareCompileCache(context);
+  // Generating the cache runs the packaged app, which needs Rosetta for x64.
+  // Without the cache, the app builds its own at runtime.
+  const runnable =
+    context.arch !== 1 ||
+    require("node:child_process").spawnSync("/usr/bin/arch", ["-x86_64", "/usr/bin/true"]).status === 0;
+  if (runnable) await prepareCompileCache(context);
   const app = require("node:path").join(
     context.appOutDir, context.packager.appInfo.productFilename + ".app",
   );
@@ -178,10 +205,10 @@ module.exports = async (context) => {
 };
 CJS
     time T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR=true vp run dist:desktop:artifact \
-      --platform mac --target dmg --arch arm64 --build-version "$version" --skip-build --verbose
+      --platform mac --target dmg --arch "$arch" --build-version "$version" --skip-build --verbose
   )
 
-  local dmg="$checkout/release/T3-Code-$version-arm64.dmg"
+  local dmg="$checkout/release/T3-Code-$version-$arch.dmg"
   verify_signature "$dmg"
   if $upload; then
     upload_release "$tag" "$dmg" "$(git rev-parse HEAD)"
