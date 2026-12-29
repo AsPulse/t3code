@@ -205,6 +205,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         instance: { driver: ProviderDriverKind.make("pi"), enabled: true },
       });
       yield* service.updateSettings({
+        delegateRuntimeModeOverrides: [
+          { providerInstanceId: removed, runtimeMode: "full-access" },
+          { providerInstanceId: kept, runtimeMode: "auto" },
+          { providerInstanceId: removed, model: "openai/o3", runtimeMode: "approval-required" },
+        ],
         favorites: [
           { provider: removed, model: "anthropic/claude-fable-5-2" },
           { provider: kept, model: "sol" },
@@ -226,6 +231,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       });
 
       assert.isUndefined(settings.providerInstances[removed]);
+      assert.deepEqual(settings.delegateRuntimeModeOverrides, [
+        { providerInstanceId: kept, runtimeMode: "auto" },
+      ]);
       assert.deepEqual(settings.favorites, [{ provider: kept, model: "sol" }]);
       assert.deepEqual(settings.providerModelPreferences, {
         [kept]: { hiddenModels: ["astra"], modelOrder: [] },
