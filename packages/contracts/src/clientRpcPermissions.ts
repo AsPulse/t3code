@@ -19,6 +19,8 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [WS_METHODS.botsDiscordConfigure]: AuthSettingsWriteScope,
+  [WS_METHODS.botsDiscordSetChannel]: AuthSettingsWriteScope,
   [WS_METHODS.botsSetWorkspace]: AuthSettingsWriteScope,
   [WS_METHODS.botsUpsert]: AuthSettingsWriteScope,
   [WS_METHODS.botsDelete]: AuthSettingsWriteScope,
@@ -132,6 +134,8 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.botsDiscordConfigure || method === WS_METHODS.botsDiscordSetChannel)
+    return [AuthSettingsWriteScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

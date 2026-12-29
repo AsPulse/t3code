@@ -48,6 +48,7 @@ import {
   ChatGptHandoffInput,
   ChatGptHandoffState,
 } from "./providerSetup.ts";
+import { DiscordConfigure, DiscordChannel, DiscordStatus, DiscordError } from "./botDiscord.ts";
 import {
   BotDeleteInput,
   BotLatestMessages,
@@ -689,6 +690,9 @@ export const WS_METHODS = {
   peerLinksPairLink: "peerLinks.pairLink",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
+  botsDiscordSubscribe: "bots.discord.subscribe",
+  botsDiscordConfigure: "bots.discord.configure",
+  botsDiscordSetChannel: "bots.discord.setChannel",
   botsSetWorkspace: "bots.setWorkspace",
   botsUpsert: "bots.upsert",
   botsDelete: "bots.delete",
@@ -2891,6 +2895,22 @@ export const WsRpcGroup = RpcGroup.make(
   WsBotsUpsertRpc,
   WsBotsDeleteRpc,
   WsBotsLatestMessagesRpc,
+  Rpc.make(WS_METHODS.botsDiscordSubscribe, {
+    payload: Schema.Struct({}),
+    stream: true,
+    success: DiscordStatus,
+    error: EnvironmentAuthorizationError,
+  }),
+  Rpc.make(WS_METHODS.botsDiscordConfigure, {
+    payload: DiscordConfigure,
+    success: Schema.Void,
+    error: Schema.Union([DiscordError, EnvironmentAuthorizationError]),
+  }),
+  Rpc.make(WS_METHODS.botsDiscordSetChannel, {
+    payload: DiscordChannel,
+    success: Schema.Void,
+    error: Schema.Union([DiscordError, EnvironmentAuthorizationError]),
+  }),
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,

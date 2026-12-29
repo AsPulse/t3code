@@ -45,6 +45,7 @@ import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
+import { DiscordSettings, useDiscordSettings } from "./DiscordSettings";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const commands = serverEnvironment.bots;
@@ -77,6 +78,7 @@ export function BotWorkspaceSettings({
   readonly projectId: ProjectId;
 }) {
   const gt = useGT();
+  const discord = useDiscordSettings(environmentId, projectId);
   const rotationId = useId();
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const canEdit = useAtomValue(commands.setWorkspace.permissionAtom(environmentId));
@@ -200,7 +202,7 @@ export function BotWorkspaceSettings({
     if (result._tag === "Success") setBotEditor(null);
   };
 
-  return (
+  const section = (
     <SettingsSection title={gt`Bot Workspace`}>
       <SettingsRow
         title={gt`Use as Bot Workspace`}
@@ -445,10 +447,21 @@ export function BotWorkspaceSettings({
             onOpenChange={(open) => {
               if (!open) setIconEditor(null);
             }}
-            onSelect={(icon) => void withPending(() => save({ botId: iconEditor.id, icon }))}
+            onSelect={(icon) =>
+              void withPending(async () => {
+                if ((await save({ botId: iconEditor.id, icon }))._tag === "Success")
+                  await discord.updateIcon(iconEditor, icon);
+              })
+            }
           />
         </Suspense>
       ) : null}
     </SettingsSection>
+  );
+  return (
+    <>
+      {section}
+      {workspace?.enabled ? <DiscordSettings bots={bots} settings={discord} /> : null}
+    </>
   );
 }

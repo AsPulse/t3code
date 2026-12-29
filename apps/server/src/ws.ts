@@ -276,6 +276,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
+import * as Discord from "./bot/discord/DiscordService.ts";
 import * as BotRegistry from "./bot/BotRegistryService.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
@@ -1270,6 +1271,9 @@ const pickServerWsRpcGroup = <const Tags extends ReadonlyArray<ServerWsRpc["_tag
 const SERVER_CONFIG_WS_RPC_TAGS = [
   WS_METHODS.serverGetConfig,
   WS_METHODS.subscribeServerConfig,
+  WS_METHODS.botsDiscordSubscribe,
+  WS_METHODS.botsDiscordConfigure,
+  WS_METHODS.botsDiscordSetChannel,
   WS_METHODS.botsSetWorkspace,
   WS_METHODS.botsUpsert,
   WS_METHODS.botsDelete,
@@ -2318,6 +2322,7 @@ export const layerServerConfigWsRpc = (options: {
           telemetry.configuredTier,
         ),
       });
+      const discord = yield* Discord.DiscordService;
       const bots = yield* BotRegistry.BotRegistryService;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const projectService = yield* ProjectService.ProjectService;
@@ -2502,6 +2507,9 @@ export const layerServerConfigWsRpc = (options: {
             workspaceSnapshotsOnDemand: false,
             deferOpenDiscovery: false,
           }),
+        [WS_METHODS.botsDiscordSubscribe]: () => discord.subscribe,
+        [WS_METHODS.botsDiscordConfigure]: discord.configure,
+        [WS_METHODS.botsDiscordSetChannel]: discord.setChannel,
         [WS_METHODS.botsSetWorkspace]: (input) => bots.setWorkspace(input),
         [WS_METHODS.botsUpsert]: (input) => bots.upsert(input),
         [WS_METHODS.botsDelete]: (input) => bots.delete(input),
@@ -5310,6 +5318,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const discord = yield* Discord.DiscordService;
     const bots = yield* BotRegistry.BotRegistryService;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
@@ -5333,6 +5342,7 @@ export const layer = Layer.unwrap(
               Layer.provide(DefectReporter.layer),
               Layer.provide(AcpRegistrySessions.layer),
               Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+              Layer.provide(Layer.succeed(Discord.DiscordService, discord)),
               Layer.provide(Layer.succeed(BotRegistry.BotRegistryService, bots)),
               // Installs outlive the connection that started them and lock across clients.
               Layer.provide(

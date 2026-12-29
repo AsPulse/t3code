@@ -45,6 +45,9 @@ model.
   `settings:write`, whether it arrives in a settings patch or a project update. A scheduled
   task's gate script is the same kind of host command and rides on the task's
   `orchestration:operate` save; agents cannot set one because MCP `schedule_task` omits it.
+- **Discord access needs both `settings:write` and `orchestration:operate`.** Choosing a Discord
+  account or routing a channel to a resident bot allows that person to operate the host through
+  the bot. Only a human client can configure this access.
 - **Backward-compatible scope evolution.** Token exchange intersects requested scopes with the
   pairing grant, dropping retired/unknown names and failing before consuming a link if none remain.
   Stored grants are never expanded when scopes split. Auth responses preserve legacy `scopes`

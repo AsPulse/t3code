@@ -156,6 +156,7 @@ import * as ServerOwnership from "./serverOwnership.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
 import * as BotContextRotation from "./bot/BotContextRotationService.ts";
+import * as Discord from "./bot/discord/DiscordService.ts";
 import * as BotRegistry from "./bot/BotRegistryService.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as ManagedLimits from "./policy/managedLimits.ts";
@@ -1165,7 +1166,15 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provideMerge(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
     ),
   ),
-  Layer.provide(BotRegistry.layer),
+  Layer.provide(
+    Layer.merge(
+      BotRegistry.layer,
+      Discord.layer.pipe(
+        Layer.provide(ProjectionStoreV2.layer),
+        Layer.provide(ServerSecretStore.layer),
+      ),
+    ),
+  ),
   Layer.provide(layerServerSettings),
   Layer.provide(PreviewAutomationBroker.layer),
   Layer.provide(
