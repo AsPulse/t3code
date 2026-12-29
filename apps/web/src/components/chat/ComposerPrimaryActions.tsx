@@ -17,6 +17,8 @@ import {
   CornerUpRightIcon,
   ListPlusIcon,
 } from "lucide-react";
+import { contextMenuSourceOf } from "~/contextMenuSource";
+import { readLocalApi } from "~/localApi";
 import { useEnvironmentIdentificationMode } from "~/hooks/useSettings";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
@@ -68,6 +70,9 @@ interface ComposerPrimaryActionsProps {
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
+  draftKey?: string;
+  onFollowUpMenuOpenChange?: (open: boolean) => void;
+  onSubmitFollowUp?: (action: "queue" | "steer") => void;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
@@ -292,6 +297,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   preserveComposerFocusOnPointerDown = false,
   isEditingQueuedMessage = false,
   onSubmitMessage,
+  draftKey,
+  onSubmitFollowUp,
+  onFollowUpMenuOpenChange,
   onResume,
   onPreviousPendingQuestion,
   onInterrupt,
@@ -355,6 +363,48 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     }) === "queue";
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
+  const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
+  const isBusyOrHeld = isSendBusy || isSendHeld;
+  const sendButtonDisabled =
+    isBusyOrHeld ||
+    isSendDisabled ||
+    isEnvironmentUnavailable ||
+    (!hasSendableContent && !showResume);
+  const canSubmitFollowUp =
+    hasSendableContent &&
+    !pendingAction &&
+    !isEditingQueuedMessage &&
+    !sendButtonDisabled &&
+    !isPreparingWorktree &&
+    stopPhase === null;
+  const offersFollowUpChoice =
+    isRunning &&
+    canSteer &&
+    canSubmitFollowUp &&
+    (compactBeforeSendTokens === null || keepFullHistory) &&
+    onSubmitFollowUp !== undefined;
+  const submitFollowUp = useStableCallback(
+    (action: "queue" | "steer", openedDraftKey: string | undefined) => {
+      if (canSubmitFollowUp && draftKey === openedDraftKey) onSubmitFollowUp?.(action);
+    },
+  );
+  const openFollowUpMenu: MouseEventHandler<HTMLButtonElement> = async (event) => {
+    const api = readLocalApi();
+    if (!api) return;
+    event.preventDefault();
+    onFollowUpMenuOpenChange?.(true);
+    const action = await api.contextMenu
+      .show<"queue" | "steer">(
+        [
+          { id: "queue", label: gt`Queue message`, icon: "list-plus" },
+          { id: "steer", label: gt`Steer message`, icon: "corner-up-right" },
+        ],
+        { x: event.clientX, y: event.clientY },
+        contextMenuSourceOf(event),
+      )
+      .finally(() => onFollowUpMenuOpenChange?.(false));
+    if (action !== null) submitFollowUp(action, draftKey);
+  };
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
 
   const renderStopGenerationButton = (insidePendingAction: boolean) => (
@@ -456,8 +506,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
-  const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
-
   const compactTokens =
     compactBeforeSendTokens !== null && !showResume && !isEditingQueuedMessage
       ? formatContextWindowTokens(compactBeforeSendTokens, formattingLocale)
@@ -498,13 +546,19 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         : gt`Click to queue, ${{ modifier }}-click to steer`;
   const submitTooltip =
     submitStatus ??
-    (compactsBeforeSend
-      ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
-        ? dispatchTooltip
-        : submitLabel);
+    (compactsBeforeSend ? (
+      gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
+    ) : offersFollowUpChoice ? (
+      <>
+        <div>{dispatchTooltip}</div>
+        <div>{gt`Right-click to choose Queue or Steer`}</div>
+      </>
+    ) : isRunning && !isEditingQueuedMessage && canSteer ? (
+      dispatchTooltip
+    ) : (
+      submitLabel
+    ));
 
-  const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
     <button
       type={showResume ? "button" : "submit"}
@@ -519,6 +573,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       onPointerEnter={syncPointer}
       onPointerMove={syncPointer}
       onPointerDownCapture={syncPointer}
+      onContextMenu={offersFollowUpChoice ? openFollowUpMenu : undefined}
       onPointerLeave={() => setPointer(null)}
       onClick={(event) => {
         if (stopPhase === "landed") {
@@ -528,12 +583,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         if (showResume) onResume?.();
         else onSubmitMessage?.(event);
       }}
-      disabled={
-        isBusyOrHeld ||
-        isSendDisabled ||
-        isEnvironmentUnavailable ||
-        (!hasSendableContent && !showResume)
-      }
+      disabled={sendButtonDisabled}
       aria-label={submitStatus ?? submitLabel}
       aria-busy={isBusyOrHeld || undefined}
     >

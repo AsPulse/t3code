@@ -1463,6 +1463,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isMobileViewport = useMediaQuery("max-sm");
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const hasSoftwareKeyboard = useHasSoftwareKeyboard();
+  const [followUpMenuOpen, setFollowUpMenuOpen] = useState(false);
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   const [composerSubmissionError, setComposerSubmissionError] = useState<string | null>(null);
   const [composerMenuAnchor, setComposerMenuAnchor] = useState<HTMLDivElement | null>(null);
@@ -1475,6 +1476,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     keys.length === 0 &&
     !forceExpandedOnMobile &&
     !isComposerFocused &&
+    !followUpMenuOpen &&
     !hasMultilinePrompt &&
     pendingUserInputs.length === 0;
 
@@ -3244,6 +3246,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  const submitFollowUp = useStableCallback((action: "queue" | "steer") => {
+    if (!composerMountedRef.current) return;
+    const running = phase === "running" || phase === "connecting";
+    const alternateModifier = action !== followUpBehavior;
+    submitComposer(
+      undefined,
+      resolveComposerDispatchMode({
+        running,
+        alternateModifier,
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+      }),
+      running && alternateModifier ? "alternate" : undefined,
+    );
+  });
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -5578,6 +5595,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
                     onSubmitMessage={handleSubmitMessageStable}
+                    draftKey={composerDraftTargetKey}
+                    onSubmitFollowUp={submitFollowUp}
+                    onFollowUpMenuOpenChange={setFollowUpMenuOpen}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}
