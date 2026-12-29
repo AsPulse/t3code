@@ -1,3 +1,5 @@
+import * as DocumentText from "./provider/DocumentText.ts";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { BOT_TASK_TAG } from "@t3tools/contracts/botWorkspace";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import { WebSocket } from "@effect/platform-node/NodeWS";
@@ -142,6 +144,7 @@ import * as RpcInstrumentation from "./observability/RpcInstrumentation.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import * as Discord from "./bot/discord/DiscordService.ts";
 import * as BotRegistry from "./bot/BotRegistryService.ts";
 import * as ServerSettings from "./serverSettings.ts";
 
@@ -425,6 +428,9 @@ const makeServerConfigRpcLayer = (id: string, scopes: ReadonlyArray<AuthEnvironm
 
 const makeLayerConfigSources = () => {
   const base = ServerEnvironment.layerIdentity.pipe(
+    Layer.provideMerge(
+      Discord.layer.pipe(Layer.provide(FetchHttpClient.layer), Layer.provide(DocumentText.layer)),
+    ),
     Layer.provideMerge(BotRegistry.layer),
     Layer.provideMerge(makeMcpTestBaseLayer({ prefix: "t3-ws-config-" })),
   );

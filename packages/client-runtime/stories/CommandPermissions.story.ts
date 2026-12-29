@@ -90,6 +90,16 @@ describe("Spec: Command Permissions and Scope Enforcement", () => {
           Commands.expectDenied(target, method),
         ]),
 
+        ...([WS_METHODS.botsDiscordConfigure, WS_METHODS.botsDiscordSetChannel] as const).flatMap(
+          (method) => [
+            Commands.grant(target, [AuthSettingsWriteScope]),
+            Commands.expectDenied(target, method),
+            Commands.grant(target, [AuthOrchestrationOperateScope]),
+            Commands.expectDenied(target, method),
+            Commands.grant(target, [AuthSettingsWriteScope, AuthOrchestrationOperateScope]),
+            Commands.expectAllowed(target, method),
+          ],
+        ),
         // Multi-scope command requires every listed grant.
         Commands.grant(target, [AuthOrchestrationOperateScope]),
         Commands.expectDenied(target, WS_METHODS.serverCheckSecretSource),

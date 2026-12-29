@@ -29,15 +29,16 @@ export const layerAdapter = ProviderAdapterRegistry.layerSingle({
   openSession: () => Effect.die("Bot metadata tests must not start a provider session"),
 });
 
-const base = makeMcpTestBaseLayer({
-  name: "bot-registry",
-  adapterRegistry: layerAdapter,
-  settings: {
-    projectSettingsFolded: true,
-    projectSettingsOverrides: { [projectId]: projectOverrides },
-    defaultModelSelection: { ...modelSelection, model: "global-default" },
-  },
-});
+const base = (adapterRegistry: typeof layerAdapter) =>
+  makeMcpTestBaseLayer({
+    name: "bot-registry",
+    adapterRegistry,
+    settings: {
+      projectSettingsFolded: true,
+      projectSettingsOverrides: { [projectId]: projectOverrides },
+      defaultModelSelection: { ...modelSelection, model: "global-default" },
+    },
+  });
 const seed = Layer.effectDiscard(
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
@@ -67,4 +68,6 @@ const seed = Layer.effectDiscard(
     }
   }),
 );
-export const layer = Bots.layer.pipe(Layer.provideMerge(seed.pipe(Layer.provideMerge(base))));
+export const withAdapter = (adapter: typeof layerAdapter) =>
+  Bots.layer.pipe(Layer.provideMerge(seed.pipe(Layer.provideMerge(base(adapter)))));
+export const layer = withAdapter(layerAdapter);

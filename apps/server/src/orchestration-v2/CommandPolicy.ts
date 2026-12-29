@@ -6,6 +6,7 @@ import {
   type OrchestrationV2GoalCommand,
   type OrchestrationV2ProviderGoalStatus,
   type OrchestrationV2Run,
+  type OrchestrationV2RuntimeRequest,
   OrchestrationV2ProviderCapabilities,
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
@@ -17,6 +18,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+
+export const QueueDuringApproval = Context.Reference<boolean>(
+  "t3/orchestration-v2/QueueDuringApproval",
+  { defaultValue: () => false },
+);
 
 export const CanRememberProjectApproval = Context.Reference<boolean>(
   "t3/orchestration-v2/CanRememberProjectApproval",
@@ -150,6 +156,18 @@ export function resolveMessageDispatchIntent(
   return turns !== undefined && !turns.supportsActiveSteering && providerSwitchWaitsForTurn(turns)
     ? { type: "queue_after_active" }
     : mode;
+}
+
+export function isPendingApproval(
+  request: Pick<OrchestrationV2RuntimeRequest, "kind" | "status" | "responseCapability">,
+): boolean {
+  return (
+    request.status === "pending" &&
+    request.responseCapability.type === "live" &&
+    request.kind !== "user_input" &&
+    request.kind !== "dynamic_tool_call" &&
+    request.kind !== "auth_refresh"
+  );
 }
 
 /** A run that still owns the thread's provider turn. */
