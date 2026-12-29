@@ -25,6 +25,8 @@ import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triag
 import * as Arr from "effect/Array";
 import * as Function from "effect/Function";
 
+import { workProjects } from "@t3tools/client-runtime/state/bot-workspace";
+import { botWorkspaceIndexAtom } from "../../state/botWorkspace";
 import { useProjects, useServerConfigs, useThreadShells } from "../../state/entities";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
 import type { DraftComposerAttachment } from "../../lib/composerImages";
@@ -250,6 +252,7 @@ export function NewTaskFlowProvider(
   }>,
 ) {
   const projects = useProjects();
+  const botIndex = useAtomValue(botWorkspaceIndexAtom);
   const messages = useMessages();
   const threads = useThreadShells();
   const { savedConnectionsById } = useSavedRemoteConnections();
@@ -258,7 +261,7 @@ export function NewTaskFlowProvider(
   const projectScopes = sortHomeProjectScopes({
     scopes: buildHomeProjectScopes(
       {
-        projects,
+        projects: workProjects(botIndex, projects),
         environmentId: null,
         projectGroupingMode: groupingSettings.sidebarProjectGroupingMode,
       },

@@ -136,6 +136,37 @@ describe("buildThreadListItems", () => {
     );
   });
 
+  it("keeps reorder actions when displaying bot tasks as compact rows", () => {
+    const { environmentId, id } = active!;
+    const layout = buildThreadListItems({
+      threads: [active!, { ...settledOther!, settledOverride: "settled", settledAt: NOW }],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+    });
+    const items = buildThreadListRowItems({
+      ...layout,
+      pendingTasks: [],
+      compactBotTasks: true,
+      activeReorderEnvironmentIds: new Set([environmentId]),
+      moveAvailability: new Map([
+        [`${environmentId}:${id}`, { canMoveUp: false, canMoveDown: true }],
+      ]),
+    });
+
+    expect(items).toMatchObject([
+      {
+        type: "list-thread",
+        item: { variant: "folder" },
+        reorderSupported: true,
+        canMoveUp: false,
+        canMoveDown: true,
+      },
+      { type: "list-settled-shelf" },
+      { type: "list-thread", item: { variant: "slim" } },
+    ]);
+  });
+
   it("lays out collapsible group headings and shares snooze wake labels", () => {
     const groupA = { id: "group-a", name: "Alpha" };
     const icon = { kind: "lucide", name: "bug", color: "red" } as const;

@@ -1149,6 +1149,9 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const ScrollInputKindSchema = Schema.NullOr(Schema.Literals(["phased", "phaseless"]));
+export type ScrollInputKind = typeof ScrollInputKindSchema.Type;
+
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1170,6 +1173,7 @@ export interface DesktopBridge {
   onSystemResume: (listener: () => void) => () => void;
   onTrackpadScrollBegin: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;
+  getScrollInputKind?: () => Promise<ScrollInputKind>;
   /** Chromium can hold a `localStorage` write in memory for up to a minute; this commits it to disk. */
   flushLocalStorage?: () => Promise<void>;
   /**

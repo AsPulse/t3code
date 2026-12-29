@@ -1,3 +1,4 @@
+import { botWorkspaceThreadIndex } from "@t3tools/contracts/botWorkspace";
 import {
   AcpRegistryOperationError,
   type AcpRegistryDisableProviderInput,
@@ -275,6 +276,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
+import * as BotRegistry from "./bot/BotRegistryService.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
@@ -1268,6 +1270,10 @@ const pickServerWsRpcGroup = <const Tags extends ReadonlyArray<ServerWsRpc["_tag
 const SERVER_CONFIG_WS_RPC_TAGS = [
   WS_METHODS.serverGetConfig,
   WS_METHODS.subscribeServerConfig,
+  WS_METHODS.botsSetWorkspace,
+  WS_METHODS.botsUpsert,
+  WS_METHODS.botsDelete,
+  WS_METHODS.botsLatestMessages,
   WS_METHODS.serverGetSettings,
   WS_METHODS.serverUpdateSettings,
   WS_METHODS.serverSetTelemetryTier,
@@ -1294,6 +1300,7 @@ const AUTH_ACCESS_WS_RPC_TAGS = [WS_METHODS.subscribeAuthAccess] as const;
 export const AuthAccessWsRpcGroup = pickServerWsRpcGroup(AUTH_ACCESS_WS_RPC_TAGS);
 
 const ORCHESTRATION_READ_WS_RPC_TAGS = [
+  ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads,
   ORCHESTRATION_V2_WS_METHODS.getThreadFamily,
   ORCHESTRATION_V2_WS_METHODS.getThreadProjection,
   ORCHESTRATION_V2_WS_METHODS.subscribeShell,
@@ -1829,6 +1836,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     const projects = yield* ProjectStore.ProjectStoreV2;
     const projectService = yield* ProjectService.ProjectService;
     const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
     let subagentThreadIds = new Set<string>();
     const filterSubagentTranscript = (stored: ApplicationStoredEvent) =>
       shouldPublishShellApplicationEvent(stored, subagentThreadIds);
@@ -1850,6 +1858,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
       },
     );
     const loadSnapshot = Effect.fn("ws.orchestrationV2.loadShellSnapshot")(function* () {
+      const omitOlderSettled = input.omitOlderSettled === true;
       const forSubscriber = yield* loadSubscriberShellSnapshot({
         sql,
         listShellIndex: threadManagement.listActiveShellIndex(),
@@ -1862,8 +1871,11 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         latestSequence: applicationEvents.latestApplicationSequence,
         options: {
           omitIdleSubagents: input.omitIdleSubagents === true,
-          omitOlderSettled: input.omitOlderSettled === true,
+          omitOlderSettled,
         },
+        botWorkspace: omitOlderSettled
+          ? botWorkspaceThreadIndex((yield* serverSettings.getSettings).projectSettingsOverrides)
+          : undefined,
       });
       subagentThreadIds = forSubscriber.subagentThreadIds;
       const enriched = yield* enrichProjectShells(forSubscriber.snapshot.projects);
@@ -2306,6 +2318,7 @@ export const layerServerConfigWsRpc = (options: {
           telemetry.configuredTier,
         ),
       });
+      const bots = yield* BotRegistry.BotRegistryService;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
@@ -2489,6 +2502,10 @@ export const layerServerConfigWsRpc = (options: {
             workspaceSnapshotsOnDemand: false,
             deferOpenDiscovery: false,
           }),
+        [WS_METHODS.botsSetWorkspace]: (input) => bots.setWorkspace(input),
+        [WS_METHODS.botsUpsert]: (input) => bots.upsert(input),
+        [WS_METHODS.botsDelete]: (input) => bots.delete(input),
+        [WS_METHODS.botsLatestMessages]: () => bots.latestMessages(),
         [WS_METHODS.serverGetSettings]: (_input) =>
           Effect.map(serverSettings.getSettings, (settings) =>
             ServerSettings.redactServerSettingsForClient(settings, settingsClient),
@@ -3065,6 +3082,7 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
     const threadViewers = yield* ThreadViewers.ThreadViewers;
     const providers = yield* ProviderRegistry.ProviderRegistry;
     const commandOutputHub = yield* CommandOutputHub.CommandOutputHub;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
     // Rows the shell can omit, read with the same snapshot sequence the shell uses.
     const readOmittableShellRows = Effect.fn("ws.orchestrationV2.readOmittableShellRows")(
       function* (
@@ -3083,6 +3101,33 @@ export const layerOrchestrationReadWsRpc = OrchestrationReadWsRpcGroup.toLayer(
       },
     );
     return OrchestrationReadWsRpcGroup.of({
+      [ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads]: (input) =>
+        serverSettings.getSettings.pipe(
+          Effect.flatMap(({ projectSettingsOverrides }) =>
+            loadOlderSettledThreadsPage({
+              sql,
+              listThreads: threadManagement.listOlderSettledThreads({
+                ...input,
+                botWorkspace: botWorkspaceThreadIndex(projectSettingsOverrides),
+              }),
+              readThreads: (threadIds) =>
+                threadManagement.readShellSnapshot({ location: "active", threadIds }),
+              latestSequence: applicationEvents.latestApplicationSequence,
+            }),
+          ),
+          Effect.map((page) => ({
+            ...page,
+            ...(input.compactShell === true ? { compactShell: true as const } : {}),
+            ...(input.compactIds === true ? { idTable: true as const } : {}),
+          })),
+          Effect.mapError(
+            (cause) =>
+              new OrchestrationV2GetShellSnapshotError({
+                message: "Failed to load older settled threads",
+                cause,
+              }),
+          ),
+        ),
       [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input) =>
         readOmittableShellRows(
           { location: "active", familyOf: input.threadId },
@@ -3802,27 +3847,6 @@ const layerWsRpc = (
                 (cause) =>
                   new OrchestrationV2GetShellSnapshotError({
                     message: "Failed to load thread titles",
-                    cause,
-                  }),
-              ),
-            ),
-          [ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads]: (input) =>
-            loadOlderSettledThreadsPage({
-              sql,
-              listThreads: threadManagement.listOlderSettledThreads(input),
-              readThreads: (threadIds) =>
-                threadManagement.readShellSnapshot({ location: "active", threadIds }),
-              latestSequence: applicationEvents.latestApplicationSequence,
-            }).pipe(
-              Effect.map((page) => ({
-                ...page,
-                ...(input.compactShell === true ? { compactShell: true as const } : {}),
-                ...(input.compactIds === true ? { idTable: true as const } : {}),
-              })),
-              Effect.mapError(
-                (cause) =>
-                  new OrchestrationV2GetShellSnapshotError({
-                    message: "Failed to load older settled threads",
                     cause,
                   }),
               ),
@@ -5286,6 +5310,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const bots = yield* BotRegistry.BotRegistryService;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5308,6 +5333,7 @@ export const layer = Layer.unwrap(
               Layer.provide(DefectReporter.layer),
               Layer.provide(AcpRegistrySessions.layer),
               Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+              Layer.provide(Layer.succeed(BotRegistry.BotRegistryService, bots)),
               // Installs outlive the connection that started them and lock across clients.
               Layer.provide(
                 Layer.succeed(

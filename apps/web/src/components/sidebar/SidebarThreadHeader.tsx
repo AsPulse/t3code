@@ -23,6 +23,7 @@ import {
 export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
+  showProjectScope?: boolean;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
@@ -34,6 +35,7 @@ export interface SidebarThreadHeaderProps {
   onSearchFocus: () => void;
   onSearchKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
+  searchResultsId: string;
   searchResultKeys: ReadonlyArray<string>;
   searchHighlight: SearchHighlight;
   onClearSearch: () => void;
@@ -42,6 +44,7 @@ export interface SidebarThreadHeaderProps {
 export function SidebarThreadHeader({
   hasProjects,
   projectScope,
+  showProjectScope = true,
   onNewThread,
   newThreadDisabled,
   newThreadShortcutLabel,
@@ -53,6 +56,7 @@ export function SidebarThreadHeader({
   onSearchFocus,
   onSearchKeyDown,
   isSearching,
+  searchResultsId,
   searchResultKeys,
   searchHighlight,
   onClearSearch,
@@ -73,6 +77,7 @@ export function SidebarThreadHeader({
           onFocus={onSearchFocus}
           onKeyDown={onSearchKeyDown}
           isSearching={isSearching}
+          listId={searchResultsId}
           resultKeys={searchResultKeys}
           highlight={searchHighlight}
         />
@@ -93,7 +98,7 @@ export function SidebarThreadHeader({
         ) : null}
       </div>
       <div className="flex shrink-0 items-center">
-        {hasProjects ? projectScope : null}
+        {hasProjects && showProjectScope ? projectScope : null}
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={
@@ -131,6 +136,7 @@ function SidebarSearchInput({
   onFocus: () => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void;
   isSearching: boolean;
+  listId: string;
   resultKeys: ReadonlyArray<string>;
   highlight: SearchHighlight;
 }) {
@@ -154,9 +160,11 @@ function SidebarSearchInput({
       role="combobox"
       aria-autocomplete="list"
       aria-expanded={resultsVisible}
-      aria-controls={resultsVisible ? "sidebar-thread-search-results" : undefined}
+      aria-controls={resultsVisible ? props.listId : undefined}
       aria-activedescendant={
-        resultsVisible && activeIndex >= 0 ? searchResultElementId(activeIndex) : undefined
+        resultsVisible && activeIndex >= 0
+          ? searchResultElementId(props.listId, activeIndex)
+          : undefined
       }
       className="min-w-0 flex-1"
     />

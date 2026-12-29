@@ -27,9 +27,9 @@ describe("workspace root navigation", () => {
     state = workspaceTabsReducer(state, { type: "query", query: "keyboard" });
     state = workspaceTabsReducer(state, { type: "scroll", tab: "threads", offset: 160 });
     state = workspaceTabsReducer(state, { type: "expand" });
-    state = workspaceTabsReducer(state, { type: "select", tab: "pullRequests" });
-    expect(state.tabs.pullRequests.query).toBe("");
-    state = workspaceTabsReducer(state, { type: "scroll", tab: "pullRequests", offset: 240 });
+    state = workspaceTabsReducer(state, { type: "select", tab: "bots" });
+    expect(state.tabs.bots.query).toBe("");
+    state = workspaceTabsReducer(state, { type: "scroll", tab: "bots", offset: 240 });
     state = workspaceTabsReducer(state, { type: "search" });
     state = workspaceTabsReducer(state, { type: "query", query: "navigation" });
     state = workspaceTabsReducer(state, { type: "select", tab: "threads" });
@@ -44,7 +44,7 @@ describe("workspace root navigation", () => {
       scrollOffset: 640,
       searchMode: "resting",
     });
-    expect(state.tabs.pullRequests).toMatchObject({
+    expect(state.tabs.bots).toMatchObject({
       query: "navigation",
       scrollOffset: 240,
       searchMode: "active",

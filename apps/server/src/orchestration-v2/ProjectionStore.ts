@@ -1,3 +1,5 @@
+import { BOT_TASK_TAG, type BotWorkspaceThreadIndex } from "@t3tools/contracts/botWorkspace";
+import { StoredThreadTags } from "@t3tools/contracts/threadTags";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
   type PlanId,
@@ -78,6 +80,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  type OrchestrationV2GetOlderSettledThreadsInput,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
@@ -847,6 +850,7 @@ export interface ActiveShellIndexEntry extends Pick<
   | "pinnedAt"
   | "pinOrderKey"
   | "snoozedUntil"
+  | "tags"
 > {
   /** False only when no run, request, work item, or watch can make the shell live. */
   readonly mayBeLive: boolean;
@@ -883,6 +887,8 @@ export interface OlderSettledThreadsQuery {
   readonly before: OrchestrationV2OlderSettledCursor;
   readonly projectIds?: ReadonlyArray<ProjectId> | undefined;
   readonly limit: number;
+  readonly space?: OrchestrationV2GetOlderSettledThreadsInput["space"];
+  readonly botWorkspace: BotWorkspaceThreadIndex;
 }
 
 export interface OlderSettledThreadsListing {
@@ -2131,6 +2137,7 @@ const decodePullRequestThreadRow = (row: ThreadPayloadRow) =>
   decodePullRequestThread(row.payload_json).pipe(
     Effect.map((thread) => overlayThreadUpdatedAt(thread, row.updated_at)),
   );
+const decodeShellIndexTags = Schema.decodeUnknownSync(Schema.fromJsonString(StoredThreadTags));
 const decodeRunPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema),
 );
@@ -2565,7 +2572,7 @@ export function threadShellFromProjection(
         (left, right) =>
           DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
       )[0] ?? null;
-  // T3 Code's own idle compactions stay out of the shell unless they fail, so thread lists,
+  // T3 Code's maintenance runs stay out of the shell unless they fail, so thread lists,
   // notifications and the relay keep presenting the user's last turn.
   const runs = projection.runs.filter((run) => !isSilentRunForShell(run, projection));
   const latestRun =
@@ -2599,7 +2606,12 @@ export function threadShellFromProjection(
   );
 
   const userMessages = projection.messages
-    .filter((message) => message.role === "user" && idleCompactionOf(message) === undefined)
+    .filter(
+      (message) =>
+        message.role === "user" &&
+        message.maintenance === undefined &&
+        idleCompactionOf(message) === undefined,
+    )
     .toSorted(
       (left, right) =>
         DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
@@ -2820,7 +2832,9 @@ function isSilentRunForShell(
   return (
     run.status !== "failed" &&
     projection.messages.some(
-      (message) => message.id === run.userMessageId && idleCompactionOf(message) !== undefined,
+      (message) =>
+        message.id === run.userMessageId &&
+        (message.maintenance !== undefined || idleCompactionOf(message) !== undefined),
     ) &&
     !projection.turnItems.some(
       (item) => item.runId === run.id && item.type === "compaction" && item.status === "failed",
@@ -13066,18 +13080,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         char(9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194, 8195,
           8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279)
       )`;
-    // Mirror idleCompactionOf.
-    const isIdleCompactionMessage = (alias: string) => {
+    const isSilentMaintenanceMessage = (alias: string) => {
       const payload = sql.literal(`${alias}.payload_json`);
       return sql`(
         ${sql.literal(`${alias}.role`)} = 'user'
-        AND lower(${trimmedMessageText(alias)}) = ${IDLE_COMPACTION_TEXT}
-        AND coalesce(json_array_length(${payload}, '$.attachments'), 0) = 0
         AND (
-          json_extract(${payload}, '$.idleCompaction') IS NOT NULL
+          json_extract(${payload}, '$.maintenance') IS NOT NULL
           OR (
-            json_extract(${payload}, '$.createdBy') = 'agent'
-            AND json_extract(${payload}, '$.creationSource') = 'server'
+            lower(${trimmedMessageText(alias)}) = ${IDLE_COMPACTION_TEXT}
+            AND coalesce(json_array_length(${payload}, '$.attachments'), 0) = 0
+            AND (
+              json_extract(${payload}, '$.idleCompaction') IS NOT NULL
+              OR (
+                json_extract(${payload}, '$.createdBy') = 'agent'
+                AND json_extract(${payload}, '$.creationSource') = 'server'
+              )
+            )
           )
         )
       )`;
@@ -13090,7 +13108,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         AND EXISTS (
           SELECT 1 FROM orchestration_v2_projection_messages prompt
           WHERE prompt.message_id = json_extract(${run}.payload_json, '$.userMessageId')
-            AND ${isIdleCompactionMessage("prompt")}
+            AND ${isSilentMaintenanceMessage("prompt")}
         ) AND NOT EXISTS (
           SELECT 1 FROM orchestration_v2_projection_turn_items compaction
           WHERE compaction.thread_id = ${run}.thread_id AND compaction.run_id = ${run}.run_id
@@ -13246,7 +13264,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   AND json_extract(message.payload_json, '$.scheduledTaskId') IS NULL`
             : sql``
         }
-        AND NOT ${isIdleCompactionMessage("message")}
+        AND NOT ${isSilentMaintenanceMessage("message")}
       ORDER BY message.updated_at DESC, message.message_id DESC
       LIMIT 1
     )`;
@@ -13759,7 +13777,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 SELECT message.updated_at
                 FROM orchestration_v2_projection_messages message
                 WHERE message.thread_id = t.thread_id AND message.role = 'user'
-                  AND NOT ${isIdleCompactionMessage("message")}
+                  AND NOT ${isSilentMaintenanceMessage("message")}
                 ORDER BY message.updated_at DESC, message.message_id DESC
                 LIMIT 1
               ) AS latest_user_message_at,
@@ -13767,7 +13785,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 SELECT message.updated_at
                 FROM orchestration_v2_projection_messages message
                 WHERE message.thread_id = t.thread_id AND message.role = 'user'
-                  AND NOT ${isIdleCompactionMessage("message")}
+                  AND NOT ${isSilentMaintenanceMessage("message")}
                   AND (
                     json_extract(message.payload_json, '$.createdBy') = 'user'
                     OR (
@@ -13866,7 +13884,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     WHERE message.thread_id = t.thread_id AND message.role = 'user'
                       AND json_extract(message.payload_json, '$.createdBy') = 'user'
                       AND json_extract(message.payload_json, '$.scheduledTaskId') IS NULL
-                      AND NOT ${isIdleCompactionMessage("message")}
+                      AND NOT ${isSilentMaintenanceMessage("message")}
                       AND message.updated_at > COALESCE(
                         json_extract(link.payload_json, '$.startedAt'), link.updated_at
                       )
@@ -14734,6 +14752,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         readonly delegated_from_title: string | null;
         readonly settled_override: string | null;
         readonly settled_at: string | null;
+        readonly tags: string | null;
         readonly pinned_at: string | null;
         readonly pin_order_key: string | null;
         readonly snoozed_until: string | null;
@@ -14753,6 +14772,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           ${indexedField("$.delegatedFrom.title")} AS delegated_from_title,
           ${indexedField("$.settledOverride")} AS settled_override,
           ${indexedField("$.settledAt")} AS settled_at,
+          CASE WHEN ${indexedField("$.settledOverride")} = 'settled'
+            THEN t.payload_json -> '$.tags' END AS tags,
           ${indexedField("$.pinnedAt")} AS pinned_at,
           ${indexedField("$.pinOrderKey")} AS pin_order_key,
           ${indexedField("$.snoozedUntil")} AS snoozed_until,
@@ -14792,6 +14813,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ? row.settled_override
             : null,
         settledAt: row.settled_at === null ? null : DateTime.makeUnsafe(row.settled_at),
+        ...(row.tags === null ? {} : { tags: decodeShellIndexTags(row.tags) }),
         pinnedAt: row.pinned_at === null ? null : DateTime.makeUnsafe(row.pinned_at),
         pinOrderKey: row.pin_order_key,
         snoozedUntil: row.snoozed_until === null ? null : DateTime.makeUnsafe(row.snoozed_until),
@@ -14968,8 +14990,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
 
     const listOlderSettledThreads: ProjectionStoreV2Shape["listOlderSettledThreads"] = Effect.fn(
       "ProjectionStore.listOlderSettledThreads",
-    )(function* ({ before, projectIds, limit }) {
-      // Both indexes cover every field read here, so neither path seeks thread payloads.
+    )(function* ({ before, projectIds, limit, space, botWorkspace }) {
+      const threadSpace = sql`CASE
+        WHEN t.thread_id IN ${sql.in([...botWorkspace.residents])} THEN NULL
+        WHEN t.project_id IN ${sql.in([...botWorkspace.projects])} THEN 'bots'
+        WHEN EXISTS (
+          SELECT 1 FROM json_each(t.payload_json, '$.tags') tag WHERE tag.value = ${BOT_TASK_TAG}
+        ) THEN 'bots'
+        ELSE 'work'
+      END`;
       const index =
         projectIds === undefined
           ? sql`INDEXED BY orchestration_v2_projection_threads_active_shell_idx`
@@ -14986,7 +15015,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         SELECT t.thread_id, t.project_id,
           ${field("$.settledAt")} AS settled_at,
           ${field("$.delegatedFrom.environmentId")} AS delegated_from_environment_id,
-          ${field("$.delegatedFrom.threadId")} AS delegated_from_thread_id
+          ${field("$.delegatedFrom.threadId")} AS delegated_from_thread_id${
+            limit === 0 ? sql`, ${threadSpace} AS space` : sql``
+          }
         FROM orchestration_v2_projection_threads t ${index}
         WHERE t.deleted_at IS NULL
           AND t.archived_at IS NULL
@@ -14995,6 +15026,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND ${field("$.lineage.workflowStep")} IS NOT 1
           AND ${field("$.settledOverride")} = 'settled'
           ${projectIds === undefined ? sql`` : sql`AND t.project_id IN ${sql.in(projectIds)}`}
+          ${limit !== 0 && space !== undefined ? sql`AND ${threadSpace} = ${space}` : sql``}
       `;
       const belowCursor =
         before.threadId === undefined
@@ -15016,9 +15048,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const countRows =
         limit !== 0
           ? []
-          : yield* sql<{ readonly project_id: string; readonly count: number }>`
+          : yield* sql<{
+              readonly project_id: string;
+              readonly count: number;
+              readonly work: number;
+              readonly bots: number;
+            }>`
               WITH older AS (${older})
-              SELECT older.project_id, COUNT(*) AS count FROM older
+              SELECT older.project_id, COUNT(*) AS count,
+                COUNT(*) FILTER (WHERE older.space = 'work') AS work,
+                COUNT(*) FILTER (WHERE older.space = 'bots') AS bots
+              FROM older
               WHERE ${listed}
               GROUP BY older.project_id
             `;
@@ -15027,6 +15067,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         counts: countRows.map((row) => ({
           projectId: ProjectId.make(row.project_id),
           count: row.count,
+          spaces: { work: row.work, bots: row.bots },
         })),
       };
     }, Effect.mapError(shellSnapshotReadError));
