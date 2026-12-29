@@ -9,7 +9,7 @@ import { countProjectMonogramGraphemes, projectMonogram } from "@t3tools/shared/
 import * as Schema from "effect/Schema";
 import emojiRegex from "emoji-regex";
 import { msg } from "gt-i18n";
-import { icons, type Icons } from "lucide";
+import { icons, type IconNode, type Icons } from "lucide";
 import { searchIconNames } from "./iconSearch.ts";
 import type { EnvironmentThreadShell } from "./state/models.ts";
 import { threadGroupEditTargets, threadGroupIcons, threadGroupName } from "./state/threadGroups.ts";
@@ -80,13 +80,28 @@ export function groupIconNames(query: string): ReadonlyArray<string> {
   return searchIconNames(iconNames, query) ?? suggestions;
 }
 
-export function groupIconSvg(icon: Extract<ProjectIconOverride, { kind: "lucide" }>) {
-  const key = icon.name
+type LucideIcon = Extract<ProjectIconOverride, { kind: "lucide" }>;
+
+function lucideKey(name: string) {
+  return name
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join("");
-  const nodes = iconsByName[key] ?? icons.FolderCode;
-  const color = PROJECT_ICON_COLORS[icon.color];
+}
+
+export function projectIconSvg(icon: LucideIcon) {
+  const key = lucideKey(icon.name);
+  // lucide-react also exports each icon as Lucide<Name> and <Name>Icon.
+  const nodes = iconsByName[key] ?? iconsByName[key.replace(/^Lucide|Icon$/, "")];
+  return nodes ? iconSvg(nodes, icon.color) : null;
+}
+
+export function groupIconSvg(icon: LucideIcon) {
+  return iconSvg(iconsByName[lucideKey(icon.name)] ?? icons.FolderCode, icon.color);
+}
+
+function iconSvg(nodes: IconNode, iconColor: ProjectIconColor) {
+  const color = PROJECT_ICON_COLORS[iconColor];
   const body = nodes
     .map(([tag, attrs]) => {
       const attributes = Object.entries(attrs)

@@ -27,7 +27,6 @@ const SVG_PIXEL_SIZE = 144;
 
 type ProjectIcon = NonNullable<EnvironmentProject["projectIcon"]>;
 
-// apps/mobile's resolveProjectIconSymbol: the lucide icons it draws as a symbol, not a monogram.
 const SYMBOL_BY_LUCIDE_NAME = new Map([["message-square-dashed", "text.bubble"]]);
 
 class FaviconLoadError extends Schema.TaggedError<FaviconLoadError>()("FaviconLoadError", {

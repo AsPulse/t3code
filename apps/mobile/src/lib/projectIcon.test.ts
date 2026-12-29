@@ -29,6 +29,13 @@ describe("resolveProjectChipIcon", () => {
         null,
         favicon,
       ),
+    ).toEqual({ kind: "lucide", xml: expect.stringContaining('stroke="#10b981"') });
+    expect(
+      resolveProjectChipIcon(
+        project("lucide proj", { kind: "lucide", name: "unknown-icon", color: "emerald" }),
+        null,
+        favicon,
+      ),
     ).toEqual({ kind: "monogram", text: "LP", color: "emerald" });
   });
 });
