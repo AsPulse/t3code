@@ -65,7 +65,12 @@ export class PreviewManager extends Context.Service<
     readonly registerBeforeClose: (
       handler: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>,
     ) => Effect.Effect<void, never, Scope.Scope>;
-    readonly list: (input: PreviewListInput) => Effect.Effect<PreviewListResult>;
+    readonly registerAgentTabFilter: (
+      filter: (session: PreviewSessionSnapshot) => boolean,
+    ) => Effect.Effect<void, never, Scope.Scope>;
+    readonly list: (
+      input: PreviewListInput & { readonly forAgent?: boolean },
+    ) => Effect.Effect<PreviewListResult>;
     readonly events: Stream.Stream<PreviewEvent>;
     readonly subscribeEvents: Effect.Effect<PubSub.Subscription<PreviewEvent>, never, Scope.Scope>;
   }
@@ -127,6 +132,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
   const eventsPubSub = yield* PubSub.unbounded<PreviewEvent>();
   const events: Stream.Stream<PreviewEvent> = Stream.fromPubSub(eventsPubSub);
+  const agentTabFilters = new Set<(session: PreviewSessionSnapshot) => boolean>();
+  const registerAgentTabFilter: PreviewManager["Service"]["registerAgentTabFilter"] = (filter) =>
+    Effect.acquireRelease(
+      Effect.sync(() => agentTabFilters.add(filter)),
+      () => Effect.sync(() => agentTabFilters.delete(filter)),
+    ).pipe(Effect.asVoid);
   const beforeClose = new Set<
     (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>
   >();
@@ -433,9 +444,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     function* (input) {
       return yield* SynchronizedRef.get(stateRef).pipe(
         Effect.map((state): PreviewListResult => ({
-          sessions: sessionsForThread(state, input.threadId).toSorted((a, b) =>
-            a.updatedAt.localeCompare(b.updatedAt),
-          ),
+          sessions: sessionsForThread(state, input.threadId)
+            .filter(
+              (session) =>
+                !input.forAgent || agentTabFilters.values().every((filter) => filter(session)),
+            )
+            .toSorted((a, b) => a.updatedAt.localeCompare(b.updatedAt)),
           serverEpoch,
           revision: state.revision,
         })),
@@ -484,6 +498,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     adjust,
     close,
     registerBeforeClose,
+    registerAgentTabFilter,
     list,
     events,
     subscribeEvents: PubSub.subscribe(eventsPubSub),

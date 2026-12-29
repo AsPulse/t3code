@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Preview from "../../../preview/Manager.ts";
+import { isExtensionUrl } from "../../../preview/ServerBrowserExtensions.ts";
 import { requireThreadMcpCapability } from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { unavailable } from "../../threadAccess.ts";
@@ -14,13 +15,20 @@ export const layer = McpToolAccess.toLayer(PreviewControlsToolkit, {
   t3_preview_list: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const { scope, manager } = yield* access;
-      const result = yield* manager.list({ threadId: scope.thread.threadId });
+      const result = yield* manager.list({ threadId: scope.thread.threadId, forAgent: true });
+      const sessions = result.sessions.flatMap((session) => {
+        const { navStatus } = session;
+        if (navStatus._tag === "Idle" || !isExtensionUrl(navStatus.url)) return [session];
+        const isAbortedNavigation =
+          session.runtime === "server" && navStatus._tag === "LoadFailed" && navStatus.code === -3;
+        return isAbortedNavigation ? [{ ...session, navStatus: { _tag: "Idle" as const } }] : [];
+      });
       const start = input.cursor ?? 0;
       const end = start + (input.limit ?? 20);
       return {
         ...result,
-        sessions: result.sessions.slice(start, end),
-        nextCursor: end < result.sessions.length ? end : null,
+        sessions: sessions.slice(start, end),
+        nextCursor: end < sessions.length ? end : null,
       };
     }),
   ),
